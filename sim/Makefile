@@ -27,6 +27,17 @@ else ifdef SQUARE
 BUILD   := build-square
 OUT     := fishsim-square
 ROUNDF  := -DTANK_SQUARE
+else ifdef W3TANK
+# `make W3TANK=1`: the Acer Iconia W3-810 tablet (w3tank/): the Tab5's 720-tall home tank as wide as its
+# 1280 x 800 screen (1152 x 720, 16:10), full screen with the phone's touch menu (apktank/platform/android_ui.inc)
+BUILD   := build-w3tank
+OUT     := fishsim-w3tank
+ROUNDF  := -DTANK_P4 -DTANK_TAB5 -DTANK_W=$(or $(W3TANK_W),1152) -DPT_TABLET -D_DEFAULT_SOURCE -I../apktank/platform   # (_DEFAULT_SOURCE: glibc's CLOCK_MONOTONIC under -std=c11)
+ifneq ($(filter i386-% i486-% i586-% i686-%,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+# 32-bit x86 aligns int64_t and double to 4 inside structs; the saves are laid out with them at 8, as on the
+# boards (the SAVE / SHELF LAYOUT LOCK asserts). The SDL and libc structs the sim shares keep their layout.
+ROUNDF  += -malign-double
+endif
 else ifdef TAB5
 BUILD   := build-tab5
 OUT     := fishsim-tab5
@@ -95,6 +106,7 @@ APP_SRCS  += selftest_wifi3.c   # THREE SAVED NETWORKS (0.4.2, common/wifi_nets.
 APP_SRCS  += selftest_ten.c   # TEN FISH on the big screens: the save's fish tail (0.4.3)
 APP_SRCS  += updui_shot.c   # --selftest-updui and --updui-shot: the UPDATES page's two faces, and every state's picture (0.4.2)
 APP_SRCS  += ../common/octopus.c ../common/octo.c   # THE OCTOPUS, a sim prototype (docs/octopus.md): --octopus, --octopus-shot
+APP_SRCS  += ../common/autokeep.c selftest_autokeep.c   # THE AUTO-KEEPER: the touch apps trim, wipe, feed and switch the light by themselves (apktank, w3tank); --selftest-autokeep
 OBJS      := $(patsubst %.c,$(BUILD)/%.o,$(filter-out ../common/%,$(APP_SRCS))) $(patsubst ../common/%.c,$(BUILD)/common/%.o,$(filter ../common/%,$(APP_SRCS)))
 
 $(OUT): $(OBJS)
@@ -106,6 +118,7 @@ SELFTESTS := --selftest-jelly --selftest-jelly-shelf --selftest --selftest-hunge
 SELFTESTS += --selftest-coll-pages
 SELFTESTS += --selftest-vicons --selftest-card2x-taps --selftest-card-golden   # the fish card's code-drawn icons pinned at 1x and 2x; the 2x card's taps; the whole card's golden (0.4.4, vicon_bench.c)
 SELFTESTS += --selftest-coll-lab
+SELFTESTS += --selftest-autokeep   # THE AUTO-KEEPER (common/autokeep.h): the touch apps' grass, glass, meals and light
 SELFTESTS += --selftest-oldfish   # the creator leaves old fish exact: roster fish with no values run to the pre-creator hash (0.4.3)
 SELFTESTS += --selftest-evo --selftest-evo-kept --selftest-sparkle --selftest-stretch --selftest-lab   # THE PARAGON (0.4.3): the roll, the family rule, the word, the passport, the gate, the page, the save
 SELFTESTS += --selftest-linkver   # 0.4.3: the beacon carries the release (linkver_test.inc)
