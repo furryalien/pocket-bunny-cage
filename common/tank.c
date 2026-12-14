@@ -1069,11 +1069,18 @@ int tank_nursery_bed(const tank_t *t) {
     int best = -1;
     for (int b = 0; b < tank_veg_beds(t); b++)
         if (t->veg_growth[b] >= VEG_NURSERY && (best < 0 || t->veg_growth[b] > t->veg_growth[best])) best = b;
+#ifdef PT_CAGE
+    if (best < 0 && cage_on() && tank_veg_beds(t) > 0) best = 0;   /* a cage's nursery is its nest box, always there (its "grass" is the
+                                                                     * millet, which the keeper trims) */
+#endif
     return best;
 }
 /* where the pair circles: low inside the nursery bed, a flat loop that weaves
  * the fronds (body centre ~14 px off the floor line) */
 static void court_site(const tank_t *t, float *cx, float *cy, float *rx) {
+#ifdef PT_CAGE
+    if (cage_on()) { cage_nest_site(cx, cy, rx); return; }                  /* a cage: the nest box */
+#endif
     int b = tank_nursery_bed(t);
     if (b < 0) { *cx = t->reef_x + 26; *cy = TANK_BOT - 78; *rx = 26; return; }   /* legacy spot */
     float x0, x1; tank_veg_bed(t, b, &x0, &x1, NULL, NULL);

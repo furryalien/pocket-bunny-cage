@@ -10,6 +10,7 @@
  *     cleans it, and the chores' state comes back from its bytes (and a damaged one does not);
  *   - THE SOUNDS: songs and take-offs are asked for in two minutes by day;
  *   - HAND-TAMING: under a still finger the trusting bird steps up (not the shy ones) and flies off when it lifts;
+ *   - BREEDING: a staged arrival - the pair at the nest box, two eggs, the chick hatched in the box with two parents, fledged;
  *   - THE SHOP: the cage's names, no shrimp or crab for sale; with every toy, a bird bathes and the ball rolls;
  *   - THE MILLET: the scissors cut a spray where they cross it (a trim), a bare finger does not;
  *   - THE COVER BY HAND: a tap on the folded cloth covers the cage, a tap on the cover lifts it;
@@ -89,7 +90,7 @@ int selftest_cage(void) {
         CCHECK(strcmp(cage_words("A NEW FRY!"), "A NEW FRY!") == 0, "the words changed with the cage off");
         cage_set_on(true); }
     float x0, x1, top, floor_y; cage_inside(&x0, &x1, &top, &floor_y);
-    const char *prefix = getenv("CAGE_SHOT");
+    const char *prefix = getenv("CAGE_SHOT");   /* (not const: the breeding check takes one picture of its nest) */
     int eaten0 = 0; for (int i = 0; i < T.n_fish; i++) eaten0 += T.fish[i].eaten;
     const float hunger0 = T.fish[0].hunger;
     long samples = 0, perched = 0, outside = 0;
@@ -174,6 +175,40 @@ int selftest_cage(void) {
         for (int n = 0; n < 30 * 3; n++) { tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt); }
         CCHECK(!cage_bird_on_finger(1), "the finger lifted and the bird stayed on it");
         printf("selftest-cage: hand-taming: bird %d stepped up, flew off when the finger lifted\n", up); }
+    {   /* BREEDING: a staged arrival; the pair sits together, goes to the nest box (one in, one on the roof), eggs
+         * appear on the straw, and the chick hatches in the box with both parents' uids */
+        tank_veg_set(&T, 0, 0.05f); tank_veg_set(&T, 1, 0.05f);           /* (millet trimmed short: the nest box is the nursery) */
+        for (int i = 0; i < T.n_fish; i++) { progression_set_age(&T, i, STAGE_ADULT_AGE + 900.0f + i * 50); T.fish[i].trust = 9.5f; T.fish[i].hunger = 2; }
+        T.player_feedings = 200; T.hold_approaches = 5; T.night = false;
+        progression_stage_arrival(&T);
+        const int n0 = T.n_fish;
+        int eggs = 0, nested = 0, chick = -1; bool spawned = false;
+        for (int n = 0; n < 30 * 180 && chick < 0; n++) {
+            for (int i = 0; i < T.n_fish; i++) { T.fish[i].trust = fmaxf(T.fish[i].trust, 9.5f); T.fish[i].hunger = fminf(T.fish[i].hunger, 2); }
+            T.night = false;
+            tank_tick(&T, dt, advisor_rules); progression_tick(&T, dt); cage_tick(&T, dt);
+            while (progression_newborn() >= 0) progression_newborn_done(&T);
+            spawned |= T.spawning;
+            if (T.spawning && T.court_a >= 0 && T.court_b >= 0 && cage_bird_in_nest(T.court_a) && cage_bird_in_nest(T.court_b)) nested = 1;
+            if (cage_nest_eggs() > eggs) eggs = cage_nest_eggs();
+            if (eggs == 2 && prefix && T.spawning) { render_tank(&T, g_fb, TANK_W); shot(prefix, "nest"); prefix = NULL; }
+            if (T.n_fish > n0) chick = n0;
+        }
+        prefix = getenv("CAGE_SHOT");
+        CCHECK(spawned, "no spawning in three minutes (courting %d, pair %d + %d)", T.courting, T.court_a, T.court_b);
+        CCHECK(nested, "the pair never sat in the nest box together");
+        CCHECK(eggs == 2, "%d eggs on the straw, want 2", eggs);
+        CCHECK(chick >= 0, "no chick in three minutes");
+        if (chick >= 0) {
+            for (int n = 0; n < 15; n++) { tank_tick(&T, dt, advisor_rules); progression_tick(&T, dt); cage_tick(&T, dt); }
+            CCHECK(cage_bird_in_nest(chick), "the chick did not hatch in the nest box");
+            CCHECK(T.fish[chick].parent_uid[0] && T.fish[chick].parent_uid[1], "the chick has %08x + %08x for parents", (unsigned)T.fish[chick].parent_uid[0], (unsigned)T.fish[chick].parent_uid[1]);
+            render_tank(&T, g_fb, TANK_W);
+            if (prefix) shot(prefix, "chick");
+            for (int n = 0; n < 30 * 90; n++) { tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt); }
+            CCHECK(!cage_bird_in_nest(chick), "the chick never fledged");
+        }
+        printf("selftest-cage: breeding: %d eggs, a chick (bird %d) in the nest, fledged\n", eggs, chick); }
     {   /* THE SHOP: the cage's catalogue - its names, nothing hidden for sale, the toys drawn; the bath and the ball used */
         int area, page, row;
         CCHECK(strcmp(cage_item(2)->name, "LADDER") == 0 && cage_item(5) == NULL, "the castle is %s, the shrimp %s", cage_item(2)->name, cage_item(5) ? "sold" : "not sold");

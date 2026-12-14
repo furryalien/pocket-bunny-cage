@@ -69,6 +69,10 @@ void  cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int
 bool  cage_bird_bathing(int i);              /* (tests) bird i is in the bath */
 bool  cage_ball_rolling(void);              /* (tests) the ball is rolling */
 bool  cage_bird_on_finger(int i);            /* (tests) bird i stands on the keeper's finger (hand-taming) */
+bool  cage_bird_in_nest(int i);              /* (tests) bird i is in the nest box or on its roof */
+int   cage_nest_eggs(void);                  /* (tests) eggs on the straw */
+/* THE NEST BOX: where the courting pair dances (tank.c's court_site, in a cage): its middle and reach */
+void  cage_nest_site(float *cx, float *cy, float *r);
 void  cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit);
 
 /* THE SOUNDS: the next cue the cage asks for (sounds.h's SND_*: a song now and then, wings on take-off, the bell, the

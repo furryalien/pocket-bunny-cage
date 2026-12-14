@@ -23,7 +23,8 @@
 /* ---- the layout ---------------------------------------------------------- */
 
 enum { P_TOP, P_RIGHT, P_MID, P_LOW, N_PERCH };              /* the four dowels, top to bottom */
-enum { W_FLOOR = N_PERCH, W_SWING, W_BARS_L, W_BARS_R, W_FINGER, N_WHERE };   /* (W_FINGER: the keeper's, held still) */
+enum { W_FLOOR = N_PERCH, W_SWING, W_BARS_L, W_BARS_R, W_FINGER, W_NEST, W_NEST_TOP, N_WHERE };   /* (W_FINGER: the keeper's, held still;
+                                                                                   * W_NEST: in the nest box, on its straw; W_NEST_TOP: its roof) */
 
 typedef struct { float x0, x1, y; } perch_t;
 
@@ -64,6 +65,19 @@ static void layout(void) {
 static float g_sway, g_sway_v;
 static void swing_bar(float *x, float *y) { *x = L.sw_px + sinf(g_sway) * L.sw_len; *y = L.sw_py + cosf(g_sway) * L.sw_len; }
 
+/* THE NEST BOX (breeding): on the right bars between the right perch and the low one, open in front so its eggs
+ * show. The courting pair sits together on the right perch; the spawning (progression.c's) sends one into the box and
+ * one onto its roof - tank.c counts the dance there (cage_nest_site) - and eggs appear on the straw. The chick hatches
+ * in the box and stays a while before it fledges */
+static void nest_box(float *x0, float *y0, float *x1, float *y1) {
+    *x1 = L.cr - 2 * L.k; *x0 = *x1 - 58 * L.k;
+    *y1 = L.rail + (L.floor_y - L.rail) * 0.66f; *y0 = *y1 - 42 * L.k;
+}
+#define NEST_LIP      15.0f       /* the front board's height (x L.k): a bird in the box shows its head and shoulders */
+#define NEST_CHICK_S  75.0f       /* a hatchling's time in the box before it fledges */
+static float g_since_spawn = 1e9f, g_shells;   /* seconds since a spawning was last on; the hatched shells' time left */
+static float g_eggs;                          /* eggs on the straw (while the pair sits on them) */
+
 /* THE FINGER (hand-taming): a finger held still in the cage for FINGER_AFTER_S is a perch for up to FINGER_SEATS birds
  * that trust the keeper FINGER_TRUST or more and are not too hungry; it lifts, they fly off. The tank's own hold earns
  * the trust (its fish sit where the birds are) */
@@ -74,7 +88,9 @@ static void swing_bar(float *x, float *y) { *x = L.sw_px + sinf(g_sway) * L.sw_l
 #define FINGER_SLOPE    0.35f     /* it comes in from the lower right */
 static bool g_finger; static float g_finger_x, g_finger_y;
 static float finger_top(float x) { return g_finger_y - 4.5f * L.k + (x - g_finger_x) * FINGER_SLOPE; }
-static bool g_finger_ok(float x, float y) {                            /* inside the cage, clear of the dome and the floor */
+static bool g_finger_ok(float x, float y) {                            /* inside the cage, clear of the dome, the floor, the nest */
+    float nx0, ny0, nx1, ny1; nest_box(&nx0, &ny0, &nx1, &ny1);
+    if (x > nx0 - 8 * L.k && y > ny0 - 12 * L.k && y < ny1 + 8 * L.k) return false;
     return x > L.cl + 12 * L.k && x < L.cr - 30 * L.k && y > L.rail + 10 * L.k && y < L.floor_y - 24 * L.k;
 }
 /* where feet stand at place w, x along it */
@@ -84,6 +100,7 @@ static float where_y(int w, float x) {
     if (w == W_FLOOR) return L.floor_y;
     if (w == W_SWING) { float sx, sy; swing_bar(&sx, &sy); return sy - 1.5f * L.k; }
     if (w == W_FINGER) return finger_top(x);
+    if (w == W_NEST || w == W_NEST_TOP) { float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1); return w == W_NEST ? y1 - (NEST_LIP - 1) * L.k : y0 - 3 * L.k; }
     return 0;
 }
 static void where_span(int w, float *x0, float *x1) {
@@ -92,6 +109,7 @@ static void where_span(int w, float *x0, float *x1) {
     else if (w == W_FLOOR) { *x0 = L.cl + 3 * m; *x1 = L.cr - 3 * m; }
     else if (w == W_SWING) { *x0 = L.sw_px - L.sw_half + m; *x1 = L.sw_px + L.sw_half - m; }
     else if (w == W_FINGER) { *x0 = g_finger_x - 2 * L.k; *x1 = g_finger_x + 14 * L.k; }
+    else if (w == W_NEST || w == W_NEST_TOP) { float y0, y1; nest_box(x0, &y0, x1, &y1); *x0 += 9 * L.k; *x1 -= 9 * L.k; }
     else *x0 = *x1 = (w == W_BARS_L ? L.cl + 4 * L.k : L.cr - 4 * L.k);
 }
 
@@ -114,6 +132,7 @@ typedef struct {
     float    dwell, react, hop_in, peck_t, anim, flap;
     bool  peck_millet;     /* clinging by a millet spray, pecking it */
     float sing;            /* seconds of song left: its beak opens and shuts */
+    float nest_s;          /* a hatchling: seconds left in the nest box before it fledges */
 } bird_t;
 
 static bird_t B[N_FISH_SLOTS];
@@ -190,6 +209,8 @@ static void fly_to(bird_t *b, int w, float x, bool hop) {
     if (b->where == w && fabsf(b->x - x) < 1.5f * L.k) return;
     b->ax = b->x; b->ay = b->y; b->bx = x; b->by = w == W_SWING ? where_y(w, x) : (w == W_BARS_L || w == W_BARS_R) ? b->by : where_y(w, x);
     if (w == W_BARS_L || w == W_BARS_R) b->by = rndr(L.rail + 12 * L.k, L.floor_y - 40 * L.k);
+    if (w == W_BARS_R) { float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1);              /* (not through the nest box) */
+                         if (b->by > y0 - 30 * L.k && b->by < y1 + 6 * L.k) b->by = rndr(y1 + 8 * L.k, L.floor_y - 40 * L.k); }
     b->to = w; b->hop = hop; b->ft = 0;
     const float dx = b->bx - b->ax, dy = b->by - b->ay, d = sqrtf(dx * dx + dy * dy);
     b->fdur = hop ? 0.28f : 0.45f + d / (230 * L.k);
@@ -380,6 +401,31 @@ static void bird_start(const tank_t *t, int i) {
     g_drop_in[i] = rndr(30, 90);
 }
 
+/* the courting pair's places: side by side on the right perch for an episode of the tell, in the nest box and on
+ * its roof for the spawning. False: bird i goes its own way */
+static bool pair_place(const tank_t *t, int i, int *w, float *x, int8_t *face) {
+    const int a = t->court_a, b = t->court_b;
+    if ((i != a && i != b) || a < 0 || b < 0 || !tank_swims(t, a) || !tank_swims(t, b)) return false;
+    if (t->fish[i].hunger >= 8.0f) return false;                       /* a starving parent begs first */
+    if (t->spawning) {
+        float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1);
+        const float cx = (x0 + x1) * 0.5f;
+        *w = i == a ? W_NEST : W_NEST_TOP; *x = i == a ? cx - 3 * L.k : cx + 5 * L.k; *face = -1;
+        return true;
+    }
+    if (t->courting && t->court_active > 0 && !t->night) {
+        const perch_t *p = &L.p[P_RIGHT];
+        *w = P_RIGHT; *x = i == a ? p->x1 - 34 * L.k : p->x1 - 20 * L.k; *face = i == a ? 1 : -1;
+        return true;
+    }
+    return false;
+}
+void cage_nest_site(float *cx, float *cy, float *r) {
+    layout();
+    float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1);
+    *cx = (x0 + x1) * 0.5f; *cy = (y0 + y1) * 0.5f; *r = 24 * L.k;
+}
+
 void cage_tick(tank_t *t, float dt) {
     if (!g_on) return;
     layout();
@@ -397,6 +443,11 @@ void cage_tick(tank_t *t, float dt) {
     C.water -= dt / (3 * 24 * 3600.0f); if (C.water < 0) C.water = 0;   /* a full dish dries in three days untouched */
     if (C.n > 30)                                                       /* a dirty floor: the birds a touch uneasy */
         for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(t, i)) t->fish[i].stress = fminf(10, t->fish[i].stress + 0.002f * dt * (C.n - 30) / 30.0f);
+    if (t->spawning) {                                                    /* THE NEST: eggs as they sit */
+        g_since_spawn = 0;
+        g_eggs = t->spawn_danced >= 7 ? 2 : t->spawn_danced >= 2.5f ? 1 : 0;
+    } else { g_since_spawn += dt; if (g_since_spawn > 4) g_eggs = 0; }
+    if (g_shells > 0) g_shells -= dt;
     {   const bool was = g_finger;                                     /* THE FINGER */
         g_finger = t->hold_time >= FINGER_AFTER_S        /* (hold_time: the tick consumes hold_active; the time drops to 0 when it lifts) */
                  && !t->night && !t->startled
@@ -414,6 +465,7 @@ void cage_tick(tank_t *t, float dt) {
                 if (!tank_swims(t, i) || !B[i].init || B[i].where == W_FINGER || (B[i].where < 0 && B[i].to == W_FINGER)) continue;
                 const fish_t *f = &t->fish[i];
                 if (f->trust < FINGER_TRUST || f->hunger >= FINGER_HUNGER || f->stage < STAGE_JUV) continue;
+                if (t->spawning && (i == t->court_a || i == t->court_b)) continue;   /* (the pair is at the nest) */
                 if (best < 0 || f->trust > t->fish[best].trust) best = i;
             }
             if (best < 0) break;
@@ -429,7 +481,13 @@ void cage_tick(tank_t *t, float dt) {
         bird_t *b = &B[i];
         if (!tank_swims(t, i)) { b->init = false; continue; }
         fish_t *f = &t->fish[i];
-        if (!b->init || b->uid != f->uid) bird_start(t, i);
+        if (!b->init || b->uid != f->uid) {
+            bird_start(t, i);
+            if (g_since_spawn < 3 && f->stage == STAGE_FRY) {           /* born of the spawning: hatched in the box */
+                b->where = W_NEST; b->x = spot_on(t, i, W_NEST, -1); b->y = where_y(W_NEST, b->x);
+                b->nest_s = NEST_CHICK_S; b->face = -1; g_shells = NEST_CHICK_S; g_eggs = 0; g_since_spawn = 1e9f;
+            }
+        }
         b->anim += dt;
         const float s = bird_scale(f);
         if (b->where < 0) {                              /* in flight */
@@ -446,13 +504,21 @@ void cage_tick(tank_t *t, float dt) {
             const bool changed = (int)f->goal.id != b->goal;
             b->dwell -= dt;
             if (changed) { b->goal = (int)f->goal.id; b->dwell = fminf(b->dwell, rndr(0.2f, 1.2f)); }   /* a new goal: off shortly (never all at once) */
-            if (b->dwell <= 0) {
+            int pw; float px; int8_t pf;
+            const bool paired = pair_place(t, i, &pw, &px, &pf);
+            if (b->nest_s > 0) b->nest_s -= dt;
+            if (paired) {                                                /* the pair: together, or to the nest */
+                if (b->where != pw || fabsf(b->x - px) > 5 * L.k) { fly_to(b, pw, px, false); b->by = where_y(pw, px); }
+                else { b->face = pf; if (b->act != ACT_SLEEP) b->act = ACT_SIT; b->dwell = fmaxf(b->dwell, 1); }
+            } else if (b->where == W_NEST && b->nest_s > 0) {             /* a hatchling, in the box */
+                b->dwell = fmaxf(b->dwell, 1);
+            } else if (b->dwell <= 0) {
                 const bool stay = (b->where == W_FINGER && g_finger) || (!changed && (b->goal == GOAL_REST || b->goal == GOAL_INSPECT_REEF ||
                                                (b->goal == GOAL_VISIT_BUBBLES && (!has(t, IT_BATH) || rnd() < 0.5f)) ||   /* (with a bath: now and then the other) */
                                                (b->goal == GOAL_SEEK_FOOD && b->act == ACT_PECK && f->hunger > 1.5f && (b->where != P_MID || C.seed > 0))));
                 if (stay) b->dwell = dwell_for(b->goal);
                 else choose(t, i);
-            } else if (b->where < N_PERCH || b->where == W_FLOOR) {   /* a hop along, now and then */
+            } else if (!paired && (b->where < N_PERCH || b->where == W_FLOOR)) {   /* a hop along, now and then */
                 b->hop_in -= dt;
                 if (b->hop_in <= 0 && b->act == ACT_SIT) {
                     b->hop_in = rndr(2, 6);
@@ -499,7 +565,7 @@ void cage_tick(tank_t *t, float dt) {
                     } else b->peck_millet = false;
                 } else b->peck_millet = false;
             }
-            if (b->where != W_FLOOR && !t->night && (g_drop_in[i] -= dt) <= 0) {   /* now and then, a dropping to the floor below */
+            if (b->where != W_FLOOR && b->where != W_NEST && !t->night && (g_drop_in[i] -= dt) <= 0) {   /* now and then, a dropping to the floor below */
                 g_drop_in[i] = rndr(50, 120);
                 drop_at(b->x - b->face * 4 * L.k);
             }
@@ -641,6 +707,8 @@ int cage_autokeep(tank_t *t) {
 bool cage_bird_bathing(int i) { return i >= 0 && i < N_FISH_SLOTS && B[i].init && B[i].act == ACT_BATH; }
 bool cage_ball_rolling(void) { return fabsf(g_ball_v) > 5 * L.k; }
 bool cage_bird_on_finger(int i) { return i >= 0 && i < N_FISH_SLOTS && B[i].init && B[i].where == W_FINGER; }
+bool cage_bird_in_nest(int i) { return i >= 0 && i < N_FISH_SLOTS && B[i].init && (B[i].where == W_NEST || B[i].where == W_NEST_TOP); }
+int  cage_nest_eggs(void) { return (int)g_eggs; }
 float cage_cover(void) { return g_cover; }
 void cage_cover_toggle(tank_t *t) { flip_light(t); tank_handled(t); }
 void cage_cover_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; roll_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
@@ -816,8 +884,42 @@ static void hand_perch_at(float x0, float x1, float y, float h) {               
     ellipse((x0 + x1) * 0.5f + h * 0.17f, y + h, h * 0.18f, h * 0.12f, 0x6a4a2b);
 }
 static void millet_at(float x, float y0, float y1, float k);
+/* the nest box: behind the birds, its inside and its roof; in front, its lip, the straw, the eggs, the shells */
+static void draw_nest_back(void) {
+    const float k = L.k; float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1);
+    rect(x0, y0, x1, y1, 0x6a4428);                                          /* the inside, in shadow */
+    rect(x0 + 2 * k, y0 + 2 * k, x1 - 2 * k, y0 + 6 * k, 0x553620);         /* (the roof's shadow on it) */
+    rect(x0 - 3 * k, y0 - 4 * k, x1 + 2 * k, y0, 0xb98552);                 /* the roof, a plank overhanging */
+    rect(x0 - 3 * k, y0 - 4 * k, x1 + 2 * k, y0 - 3 * k, 0xd09a62);         /* its lit edge */
+    rect(x1 - 1 * k, y0 + 4 * k, x1 + 2 * k, y0 + 12 * k, 0x8a8a90);        /* a hook on the bars */
+}
+static void draw_nest_front(void) {
+    const float k = L.k; float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1);
+    const float lip = y1 - NEST_LIP * k;
+    for (int j = 0; j < 9; j++) {                                            /* the straw, poking over the lip */
+        const float sx = x0 + 5 * k + j * (x1 - x0 - 10 * k) / 8;
+        line(sx, lip + 1 * k, sx + ((j * 7) % 5 - 2) * k, lip - 2.5f * k, 1.0f * k, j & 1 ? 0xe0c060 : 0xc8a448);
+    }
+    const float cx = (x0 + x1) * 0.5f;
+    for (int e = 0; e < (int)g_eggs; e++) {                                  /* the eggs */
+        const float ex = cx + (e ? 5.5f : -1.5f) * k;
+        ellipse(ex, lip - 2.2f * k, 2.6f * k, 3.3f * k, 0xf6efe0);
+        ellipse(ex + 0.7f * k, lip - 1.4f * k, 1.6f * k, 2.0f * k, 0xe4dccb);
+    }
+    if (g_shells > 0) {                                                      /* the hatched egg's halves */
+        tri(cx + 6 * k, lip - 0.5f * k, cx + 11 * k, lip - 0.5f * k, cx + 8.5f * k, lip - 4.5f * k, 0xf6efe0);
+        tri(cx + 11.5f * k, lip - 0.5f * k, cx + 15 * k, lip - 0.5f * k, cx + 13.5f * k, lip - 3.5f * k, 0xeee6d4);
+    }
+    rect(x0, lip, x1, y1, 0xb98552);                                         /* the lip, the front's low board */
+    rect(x0, lip, x1, lip + 1 * k, 0xd09a62);
+    for (int g = 1; g <= 2; g++) rect(x0 + 2.5f * k, lip + g * (NEST_LIP / 3) * k, x1 - 2.5f * k, lip + g * (NEST_LIP / 3) * k + 0.8f * k, 0x9a6a3c);   /* its planks */
+    rect(x0, y0, x0 + 2.5f * k, y1, 0xa87444);                              /* the sides' front edges */
+    rect(x1 - 2.5f * k, y0, x1, y1, 0xa87444);
+    rect(x0, y1, x1, y1 + 1.5f * k, 0x7a5030);                              /* its floor's edge */
+}
 static void draw_toys(const tank_t *t) {
     const float k = L.k, span = L.floor_y - L.rail;
+    draw_nest_back();
     if (has(t, IT_CUTTLE)) cuttle_at(L.cl + 7 * k, cuttle_y(), 30 * k);
     if (has(t, IT_ROPE)) rope_at(L.cl + 2 * k, L.rail + span * 0.66f, L.cx - 0.05f * TANK_W, L.rail + span * 0.62f, 12 * k, 6 * k, tank_coral_rgb(t));
     if (has(t, IT_LADDER)) {
@@ -1176,6 +1278,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
             draw_bird(f, b);
         }
     draw_cage_front();
+    draw_nest_front();
     draw_toys_front(t);
     draw_roll();
     draw_cover();
@@ -1209,6 +1312,9 @@ int cage_take_sound(int *pitch_q8) { (void)pitch_q8; return -1; }
 bool cage_bird_bathing(int i) { (void)i; return false; }
 bool cage_ball_rolling(void) { return false; }
 bool cage_bird_on_finger(int i) { (void)i; return false; }
+bool cage_bird_in_nest(int i) { (void)i; return false; }
+int  cage_nest_eggs(void) { return 0; }
+void cage_nest_site(float *cx, float *cy, float *r) { *cx = *cy = *r = 0; }
 const char *cage_bg_name(int bg) { (void)bg; return ""; }
 void cage_bg_words(int bg, const char **l1, const char **l2) { (void)bg; *l1 = *l2 = ""; }
 void cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int item, bool lit, const tank_t *t) { (void)fb; (void)stride; (void)ox; (void)oy; (void)w; (void)h; (void)x; (void)y; (void)sc; (void)item; (void)lit; (void)t; }
