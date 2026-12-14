@@ -1219,7 +1219,7 @@ static const char *sim_dev_path(void) {
     if (d && d[0]) return d;
     if (sv && sv[0]) snprintf(p, sizeof p, "%s.device", sv);
     else if (g_sim_selftest) snprintf(p, sizeof p, "%s.device", sim_shelf_dir());
-    else snprintf(p, sizeof p, "%s/.cache/pocket-tank/device.cfg", getenv("HOME") ? getenv("HOME") : ".");
+    else snprintf(p, sizeof p, "%s/.cache/" PT_APP_DIR "/device.cfg", getenv("HOME") ? getenv("HOME") : ".");
     return p;
 }
 static int sim_dev_u8(const char *key, int dflt) {
@@ -26790,18 +26790,18 @@ int main(int argc, char **argv) {
     }
     if (zoom < 1) zoom = 1; if (zoom > 8) zoom = 8;
     if (fresh) {
-        char cmd[600]; snprintf(cmd, sizeof cmd, "rm -f '%s/.cache/pocket-tank/tank.sav'", getenv("HOME") ? getenv("HOME") : ".");
+        char cmd[600]; snprintf(cmd, sizeof cmd, "rm -f '%s/.cache/" PT_APP_DIR "/tank.sav'", getenv("HOME") ? getenv("HOME") : ".");
         (void)system(cmd);
     }
     if (creator) {                         /* (0.4.3 item 10) the creator and THE FISH LAB to try: a save of its own, started over each time */
-        char p[512]; snprintf(p, sizeof p, "%s/.cache/pocket-tank/creator.sav", getenv("HOME") ? getenv("HOME") : ".");
+        char p[512]; snprintf(p, sizeof p, "%s/.cache/" PT_APP_DIR "/creator.sav", getenv("HOME") ? getenv("HOME") : ".");
         remove(p); setenv("POCKET_TANK_SAVE", p, 1);
-        snprintf(p, sizeof p, "%s/.cache/pocket-tank/creator-storage.bin", getenv("HOME") ? getenv("HOME") : "."); remove(p); setenv("POCKET_TANK_STORAGE", p, 1);
-        snprintf(p, sizeof p, "%s/.cache/pocket-tank/creator-frame", getenv("HOME") ? getenv("HOME") : "."); setenv("POCKET_TANK_FRAME", p, 1);
+        snprintf(p, sizeof p, "%s/.cache/" PT_APP_DIR "/creator-storage.bin", getenv("HOME") ? getenv("HOME") : "."); remove(p); setenv("POCKET_TANK_STORAGE", p, 1);
+        snprintf(p, sizeof p, "%s/.cache/" PT_APP_DIR "/creator-frame", getenv("HOME") ? getenv("HOME") : "."); setenv("POCKET_TANK_FRAME", p, 1);
         { char cmd[700]; snprintf(cmd, sizeof cmd, "rm -rf '%s' && mkdir -p '%s'", p, p); (void)system(cmd); }
     }
     if (forms) {                           /* a save of its own, started over each time: the keeper's sim tank is left alone */
-        char p[512]; snprintf(p, sizeof p, "%s/.cache/pocket-tank/forms.sav", getenv("HOME") ? getenv("HOME") : ".");
+        char p[512]; snprintf(p, sizeof p, "%s/.cache/" PT_APP_DIR "/forms.sav", getenv("HOME") ? getenv("HOME") : ".");
         remove(p); setenv("POCKET_TANK_SAVE", p, 1);
     }
     progression_boot(&tank);               /* restore, or a new random pair */
@@ -26842,7 +26842,7 @@ int main(int argc, char **argv) {
         }
     }
     { char title[64];
-      snprintf(title, sizeof title, zoom > 1 && !fullscreen ? "pocket-tank sim %dx%d x%d" : "pocket-tank sim %dx%d", TANK_W, TANK_H, zoom);
+      snprintf(title, sizeof title, zoom > 1 && !fullscreen ? PT_APP_NAME " sim %dx%d x%d" : PT_APP_NAME " sim %dx%d", TANK_W, TANK_H, zoom);
       if (!SDL_CreateWindowAndRenderer(title, TANK_W * zoom, TANK_H * zoom, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &s_win, &s_ren) ||
           !(s_tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, TANK_W, TANK_H))) {
           printf("SDL video failed: %s\n", SDL_GetError());

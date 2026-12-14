@@ -101,6 +101,30 @@ Everything in "What collides with pocket-tank" above, a `PT_CAGE` switch in
 `sim/Makefile`, a new README front page. The tank still builds and `make check`
 still passes.
 
+Done on `cage/phase-0`:
+
+- `common/version.h`: `PT_APP_DIR` / `PT_APP_NAME` ("pocket-cage"), and the
+  firmware board marker `PCBOARD` (pocket-tank's is `PTBOARD`; `tools/pt_boards.py`
+  reads it back)
+- the saves, Wi-Fi file, board code and `device.cfg` under `~/.cache/pocket-cage/`
+  (the sim, the tablet, Android)
+- Android: application id `org.pocketcage.sim`, label "Pocket Cage", the log
+  `pocket-cage.log`
+- firmware: the OTA manifest from pocket-cage's own releases, no Hatchery Crew
+  check, the setup page's link to this repo
+- the radio link's magic `CG` (pocket-tank's `LK`), its self-test with it
+- `make CAGE=1` → `-DPT_CAGE`, `./cagesim*`, `build*-cage/`; the window title
+
+Left alone on purpose (merge-friendly, or for a later phase):
+
+- the C names, the `POCKET_TANK_*` environment variables, the self-tests'
+  `/tmp/pocket-tank-*` files, the Java package and `PocketTankActivity`
+- the board-facing "POCKETANK.COM" help and reinstall captions
+  (`render.c`, `render_big.c`, `update.c`): phase 3, when the cage has its own
+  installer and help page
+- the GitHub workflows: their release and installer jobs only run in
+  `mediacutlet/pocket-tank`, so they are already off here
+
 ### Phase 1: a portrait cage in the sim and on the W3-810
 
 - the tall world and the 90° turn, touch mapped through it

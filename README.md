@@ -1,4 +1,37 @@
-# pocket-tank 🐟
+# pocket-cage 🐦
+
+**A tiny language model keeps a bird cage alive, standing tall on a tablet.**
+
+pocket-cage is [pocket-tank](https://github.com/furryalien/pocket-tank) turned
+from a fish tank into a **bird cage**, drawn **portrait** on full-screen
+tablets, phones and Linux devices. The same 14M model makes the birds'
+decisions; perches, seed, water and a floor to keep clean take the place of the
+water, flakes and algae.
+
+**Status: phase 0.** The code is still the tank. This phase makes pocket-cage
+its own app, so it can be installed beside a pocket-tank without the two
+touching each other:
+
+| | pocket-tank | pocket-cage |
+|---|---|---|
+| saves (sim, tablet) | `~/.cache/pocket-tank/` | `~/.cache/pocket-cage/` |
+| sim | `make` → `./fishsim` | `make CAGE=1` → `./cagesim` (and `CAGE=1 W3TANK=1` → `./cagesim-w3tank`) |
+| Android | `org.pockettank.sim`, "Pocket Tank" | `org.pocketcage.sim`, "Pocket Cage" |
+| firmware updates | pocket-tank's releases | pocket-cage's releases (none yet), board marker `PCBOARD` |
+| tanks side by side | link magic `LK` | link magic `CG`: a cage and a tank never link |
+
+`make CAGE=1` defines `PT_CAGE`, the switch the cage's code is built behind;
+without it the tank builds as it always has, and its self-tests still run.
+
+The plan, the decisions so far and the phases are in
+[docs/CAGE_PLAN.md](docs/CAGE_PLAN.md). Fixes from pocket-tank are merged in
+from the `upstream` remote.
+
+Everything below is pocket-tank's own README, as this repo started from it.
+
+---
+
+## pocket-tank 🐟
 
 **A tiny language model keeps a fish tank alive on an $8 chip.**
 

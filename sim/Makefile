@@ -1,4 +1,4 @@
-# pocket-tank PC simulator (SDL3)
+# pocket-cage PC simulator (SDL3): pocket-tank's sim, with the cage behind CAGE=1
 #
 # Builds for the host compiler's architecture (Apple Silicon on a current
 # Mac). SDL3 is found with pkg-config (macOS: `brew install sdl3 pkgconf`).
@@ -50,6 +50,15 @@ else
 BUILD   := build
 OUT     := fishsim
 ROUNDF  :=
+endif
+
+# `make CAGE=1` (pocket-cage, 2026-12-13): the bird cage (-DPT_CAGE), on top of any build above - `make CAGE=1`,
+# `make CAGE=1 W3TANK=1` - as ./cagesim, ./cagesim-w3tank ... in its own build directory (build-cage, ...).
+# Without CAGE the tank builds as upstream's, so pocket-tank's self-tests keep running while the cage grows.
+ifdef CAGE
+BUILD   := $(BUILD)-cage
+OUT     := $(patsubst fishsim%,cagesim%,$(OUT))
+ROUNDF  += -DPT_CAGE
 endif
 
 CFLAGS  := $(ROUNDF) $(EXTRA_CFLAGS) -O2 -std=c11 $(ARCH) -I. -I../common -I../common/llm -DSOUNDS_BIN='"../assets/sounds/sounds.bin"' -DPT_VERSION='"$(shell git describe --always --dirty --exclude='*' 2>/dev/null || echo sim)"' $(SDL_CFLAGS) \
@@ -422,7 +431,7 @@ $(BUILD)/%.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -rf build build-round build-watch build-square build-p4 build-tab5 fishsim fishsim-round fishsim-watch fishsim-square fishsim-p4 fishsim-tab5 fishsim*-mixold
+	rm -rf build build-round build-watch build-square build-p4 build-tab5 fishsim fishsim-round fishsim-watch fishsim-square fishsim-p4 fishsim-tab5 fishsim*-mixold build*-cage cagesim cagesim-*
 
 -include $(OBJS:.o=.d)
 

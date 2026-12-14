@@ -207,7 +207,7 @@ static void android_first_help(void) {
     const char *home = getenv("HOME");
     if (!home) return;
     char path[512];
-    snprintf(path, sizeof path, "%s/.cache/pocket-tank/android-help-seen", home);
+    snprintf(path, sizeof path, "%s/.cache/" PT_APP_DIR "/android-help-seen", home);
     FILE *f = fopen(path, "rb");
     if (f) { fclose(f); return; }
     android_help();

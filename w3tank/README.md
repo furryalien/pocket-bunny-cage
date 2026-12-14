@@ -36,4 +36,4 @@ The W3-810's own scripts do it on an x86-64 Linux PC
 5. `/opt/pocket-tank/{sim/pocket-tank, model/out, assets/sounds}` on the tablet, a launcher
    (`SDL_RENDER_DRIVER=software`, `--fullscreen`) and a menu entry under Games.
 
-The saves are in `~/.cache/pocket-tank/`, as on the PC.
+The saves are in `~/.cache/pocket-cage/` (pocket-tank's were in `~/.cache/pocket-tank/`), as on the PC.
