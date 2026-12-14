@@ -225,8 +225,15 @@ const cluster_scheme_t CLUSTER_SCHEMES[CLUSTER_SCHEME_N] = {
     { "DUSK",   0xd24bb4, 0x2ec9b4, 0xf2c23a },
 };
 
+#ifdef PT_CAGE
+static const char *const TANK_SHAPE_NAMES[SHAPE_N] = { "CLASSIC", "SLENDER", "BULBOUS" };
+static const char *const TANK_FINS_NAMES[FINS_N]   = { "CLASSIC", "VEIL", "SAIL" };
+const char *const *tank_shape_names(void) { const char *const *c = cage_shape_names(); return c ? c : TANK_SHAPE_NAMES; }
+const char *const *tank_fins_names(void)  { const char *const *c = cage_fins_names();  return c ? c : TANK_FINS_NAMES; }
+#else
 const char *const SHAPE_NAMES[SHAPE_N]     = { "CLASSIC", "SLENDER", "BULBOUS" };
 const char *const FINS_NAMES[FINS_N]       = { "CLASSIC", "VEIL", "SAIL" };
+#endif
 const char *const PATTERN_NAMES[PATTERN_N] = { "BARS", "MASK", "EYE BAND", "SOLID" };
 const char *const GENE_NAMES[GENE_N]       = { "SHAPE", "FINS", "PATTERN", "BODY", "MARKINGS" };
 int tank_gene_values(int g) { return g == GENE_SHAPE ? SHAPE_N : g == GENE_FINS ? FINS_N : g == GENE_PATTERN ? PATTERN_N : LOOK_N; }

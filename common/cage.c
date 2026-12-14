@@ -670,10 +670,72 @@ static bool many_fish(const char *s, const char *w, const char *e) {
     size_t l = 0; while (is_letter(e[l])) l++;
     return word_is(e, "ARE", l) || word_is(e, "WERE", l) || word_is(e, "GROW", l);
 }
+/* THE SPECIES: family (the body gene: CLASSIC a finch, SLENDER a parakeet, BULBOUS a parrot) x kind (the fins gene:
+ * CLASSIC plain, VEIL crested, SAIL painted) */
+enum { CREST_NONE, CREST_MOP, CREST_TALL, CREST_FAN };
+enum { SPECIES_CANARY, SPECIES_GLOSTER, SPECIES_GOULDIAN, SPECIES_BUDGIE, SPECIES_COCKATIEL, SPECIES_RINGNECK, SPECIES_LOVEBIRD, SPECIES_COCKATOO, SPECIES_CONURE };
+static const struct {
+    const char *name;
+    float    tail, fat;
+    uint32_t beak;
+    uint8_t  crest;
+    uint32_t cheek;          /* a cheek disc (0: none; 1: the accent) */
+    bool     ring, mask;     /* a ring round the neck; the face in the accent colour, an eye ring */
+    uint32_t chest;          /* a chest band (0: none) */
+} SPECIES[SHAPE_N * FINS_N] = {
+    /* the finches */
+    { "CANARY",    0.95f, 1.00f, 0xf0a070, CREST_NONE, 1,        false, false, 0 },
+    { "GLOSTER",   0.90f, 1.05f, 0xf0a070, CREST_MOP,  0,        false, false, 0 },
+    { "GOULDIAN",  1.30f, 0.98f, 0xf0c8b0, CREST_NONE, 0,        false, true,  0x9050c8 },
+    /* the parakeets */
+    { "BUDGIE",    1.50f, 0.92f, 0xd8b898, CREST_NONE, 0,        false, false, 0 },
+    { "COCKATIEL", 1.85f, 0.94f, 0xb8b0a8, CREST_TALL, 0xf07a30, false, false, 0 },
+    { "RINGNECK",  2.05f, 0.88f, 0xc83030, CREST_NONE, 0,        true,  false, 0 },
+    /* the parrots */
+    { "LOVEBIRD",  0.65f, 1.15f, 0xd8402a, CREST_NONE, 0,        false, false, 0 },
+    { "COCKATOO",  0.80f, 1.20f, 0x48484c, CREST_FAN,  0,        false, false, 0 },
+    { "CONURE",    1.30f, 1.08f, 0x3a3a3c, CREST_NONE, 0,        false, true,  0 },
+};
+static int species_of(const fish_t *f) { return (f->shape % SHAPE_N) * FINS_N + f->fins % FINS_N; }
+static const char *const CAGE_SHAPE_NAMES[SHAPE_N] = { "FINCH", "PARAKEET", "PARROT" };
+static const char *const CAGE_FINS_NAMES[FINS_N]   = { "PLAIN", "CRESTED", "PAINTED" };
+const char *const *cage_shape_names(void) { return g_on ? CAGE_SHAPE_NAMES : NULL; }
+const char *const *cage_fins_names(void)  { return g_on ? CAGE_FINS_NAMES : NULL; }
+const char *cage_species_name(int shape, int fins) { return SPECIES[(shape % SHAPE_N + SHAPE_N) % SHAPE_N * FINS_N + (fins % FINS_N + FINS_N) % FINS_N].name; }
+
+/* a family and a kind side by side ("FINCH CRESTED", "PARROT  PAINTED  BARS") say the species ("GLOSTER") */
+static bool species_pass(const char *s, char *o, size_t cap) {
+    size_t n = 0; bool changed = false;
+    for (const char *p = s; *p; ) {
+        int sh = -1, fi = -1; size_t used = 0;
+        if (p == s || !is_letter(p[-1]))
+            for (int a = 0; a < SHAPE_N && sh < 0; a++) {
+                const size_t la = strlen(CAGE_SHAPE_NAMES[a]);
+                if (strncmp(p, CAGE_SHAPE_NAMES[a], la) || is_letter(p[la])) continue;
+                size_t sp = la; while (p[sp] == ' ' && sp < la + 2) sp++;
+                if (sp == la) continue;
+                for (int b = 0; b < FINS_N; b++) {
+                    const size_t lb = strlen(CAGE_FINS_NAMES[b]);
+                    if (!strncmp(p + sp, CAGE_FINS_NAMES[b], lb) && !is_letter(p[sp + lb])) { sh = a; fi = b; used = sp + lb; break; }
+                }
+            }
+        if (sh >= 0) {
+            const char *nm = SPECIES[sh * FINS_N + fi].name; const size_t l = strlen(nm);
+            if (n + l >= cap) return false;
+            memcpy(o + n, nm, l); n += l; p += used; changed = true;
+        } else { if (n + 1 >= cap) return false; o[n++] = *p++; }
+    }
+    o[n] = 0;
+    return changed;
+}
 const char *cage_words(const char *s) {
     if (!g_on || !s) return s;
     static char ring[8][256]; static unsigned turn;
-    char *o = ring[turn++ & 7]; size_t n = 0; bool changed = false;
+    static char pre[8][256];
+    const unsigned slot = turn & 7;
+    const bool named = species_pass(s, pre[slot], sizeof pre[slot]);
+    if (named) s = pre[slot];
+    char *o = ring[turn++ & 7]; size_t n = 0; bool changed = named;
     for (const char *p = s; *p; ) {
         if (!is_letter(*p) || (p > s && is_letter(p[-1]))) { if (n + 1 >= sizeof ring[0]) return s; o[n++] = *p++; continue; }
         size_t len = 0; while (is_letter(p[len])) len++;
@@ -1147,16 +1209,17 @@ static void b_ell(const bf_t *F, float x, float y, float rx, float ry, uint32_t 
 static void b_tri(const bf_t *F, float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) { tri(BX(x0), BY(y0), BX(x1), BY(y1), BX(x2), BY(y2), c); }
 static void b_line(const bf_t *F, float x0, float y0, float x1, float y1, float w, uint32_t c) { line(BX(x0), BY(y0), BX(x1), BY(y1), w * F->s, c); }
 
+
 static void draw_bird_s(const fish_t *f, const bird_t *b, float s);
 static void draw_bird(const fish_t *f, const bird_t *b) { draw_bird_s(f, b, bird_scale(f)); }
 static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
-    const int sp = f->shape % SHAPE_N;
+    const int sp = f->shape % SHAPE_N, spc = species_of(f);
     const uint32_t body = f->color ? f->color & 0xffffff : 0xe8c838;
     const uint32_t wing = f->fin ? shade(f->fin & 0xffffff, 0.8f) : shade(body, 0.65f);
     const uint32_t acc = f->accent ? f->accent & 0xffffff : tint(body, 0.6f);
     const uint32_t belly = tint(body, 0.35f), dark = 0x202020;
-    const float tail = (sp == SHAPE_SLENDER ? 1.5f : sp == SHAPE_BULBOUS ? 0.65f : 0.95f) * (0.85f + 0.1f * (f->fins % 4));
-    const float fat = sp == SHAPE_BULBOUS ? 1.15f : sp == SHAPE_SLENDER ? 0.92f : 1.0f;
+    const float tail = SPECIES[spc].tail, fat = SPECIES[spc].fat;
+    const uint32_t beak = SPECIES[spc].beak;
     const bool asleep = b->act == ACT_SLEEP;
     const bf_t F0 = { b->x, b->y, s, b->face }, *F = &F0;
 
@@ -1170,7 +1233,8 @@ static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
         b_ell(F, 1, oy + 1.5f, 5.5f, 2.6f, belly);
         b_ell(F, 7, oy - 3, 4.6f, 4.4f, sp == SHAPE_SLENDER || sp == SHAPE_BULBOUS ? acc : body);
         if (sp == SHAPE_CLASSIC) b_ell(F, 8, oy - 2, 1.6f, 1.4f, acc);
-        b_tri(F, 10.5f, oy - 4.2f, 10.5f, oy - 1.5f, 13.5f, oy - 2.6f, sp == SHAPE_BULBOUS ? 0xd8402a : sp == SHAPE_SLENDER ? 0xd8b898 : 0xf0a070);
+        if (SPECIES[spc].crest) b_tri(F, 6, oy - 6.5f, 9, oy - 6.5f, 2.5f, oy - (SPECIES[spc].crest == CREST_MOP ? 8 : 12), sp == SHAPE_CLASSIC ? body : acc);
+        b_tri(F, 10.5f, oy - 4.2f, 10.5f, oy - 1.5f, 13.5f, oy - 2.6f, beak);
         b_ell(F, 8.4f, oy - 3.8f, 0.9f, 0.9f, dark);
         b_tri(F, -2, oy - 1, 4, oy - 1, -1 - fl * 3, oy - 1 - 12 * fl, wing);                     /* the near wing */
         return;
@@ -1181,7 +1245,8 @@ static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
         b_ell(F, 1, -9, 5 * fat, 7.5f * fat, body);
         b_ell(F, 2.5f, -8, 3.2f, 5, belly);
         b_ell(F, 3, -17, 4.6f, 4.6f, sp == SHAPE_CLASSIC ? body : acc);
-        b_tri(F, 7, -18, 7, -15, 10, -16.5f, sp == SHAPE_BULBOUS ? 0xd8402a : 0xd8b898);
+        if (SPECIES[spc].crest) b_tri(F, 1.5f, -20.5f, 4.5f, -21, -1, -21 - (SPECIES[spc].crest == CREST_MOP ? 2 : 7), sp == SHAPE_CLASSIC ? body : acc);
+        b_tri(F, 7, -18, 7, -15, 10, -16.5f, beak);
         b_ell(F, 4.8f, -18, 0.9f, 0.9f, dark);
         b_line(F, -3, -4, -4.5f, -4, 1.2f, 0x909090);
         b_line(F, -3, -12, -4.5f, -12, 1.2f, 0x909090);
@@ -1203,19 +1268,39 @@ static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
     if (f->pattern) {                                                          /* its markings: bars across the wing */
         for (int i = 0; i < 3; i++) b_line(F, -5.5f, -11.5f + 2.6f * i + bob, -0.5f, -11 + 2.6f * i + bob, 0.7f, shade(wing, 0.45f));
     }
+    if (SPECIES[spc].chest) b_ell(F, 3.2f, -10 + bob, 2.6f * ff, 2.6f * ff, SPECIES[spc].chest);   /* a gouldian's chest */
     float hx = 2.5f + dip * 3.5f, hy = -15.5f + dip * 6 + bob;
     if (asleep) { hx = 0.5f; hy = -13.5f; }
-    const uint32_t head = sp == SHAPE_CLASSIC ? body : acc;
+    const uint32_t head = sp == SHAPE_CLASSIC && spc != SPECIES_GOULDIAN ? body : acc;
+    const uint8_t crest = SPECIES[spc].crest;
+    if (crest == CREST_TALL) {                                                 /* a cockatiel's crest, swept up and back */
+        b_tri(F, hx + 0.5f, hy - 3.5f, hx + 2.5f, hy - 3.8f, hx - 2.5f, hy - 13, head);
+        b_tri(F, hx - 0.5f, hy - 3.5f, hx + 1.5f, hy - 4, hx - 4.5f, hy - 11, shade(head, 0.9f));
+    } else if (crest == CREST_FAN) {                                           /* a cockatoo's: a fan of feathers */
+        for (int i = 0; i < 4; i++) b_tri(F, hx - 1 + i * 0.8f, hy - 3.5f, hx + 0.8f + i * 0.8f, hy - 3.5f, hx - 6 + i * 2.6f, hy - 11 + i * 0.6f, i & 1 ? shade(acc, 0.9f) : acc);
+    }
     b_ell(F, hx, hy, 4.9f, 4.7f, head);
-    if (sp == SHAPE_SLENDER) {                                                 /* a budgie: the crown is the body's colour, the throat spotted */
+    if (crest == CREST_MOP) {                                                  /* a gloster's mop, a fringe over the eyes */
+        b_ell(F, hx - 0.4f, hy - 2.8f, 5.2f, 2.6f, shade(wing, 0.9f));
+        for (int i = 0; i < 4; i++) b_line(F, hx - 3 + i * 1.8f, hy - 1.6f, hx - 2.6f + i * 1.9f, hy - 0.2f, 0.8f, shade(wing, 0.75f));
+    }
+    if (SPECIES[spc].mask) {                                                   /* the face in the accent: a gouldian's, a conure's */
+        b_ell(F, hx + 1.8f, hy - 0.2f, 3.0f, 3.2f, spc == SPECIES_GOULDIAN ? 0x202020 : tint(acc, 0.1f));
+        b_ell(F, hx + 1.9f, hy - 1.2f, 1.8f, 1.8f, spc == SPECIES_GOULDIAN ? acc : 0xf4f4f4);   /* (a conure's eye ring) */
+    }
+    if (SPECIES[spc].cheek > 1) b_ell(F, hx + 1.0f, hy + 1.2f, 1.8f, 1.6f, SPECIES[spc].cheek);   /* a cockatiel's orange cheek */
+    if (SPECIES[spc].ring) {                                                   /* a ringneck's ring */
+        b_line(F, hx - 3.5f, hy + 3.2f, hx + 2.5f, hy + 4.6f, 1.1f, 0x202020);
+        b_line(F, hx - 3.6f, hy + 2.2f, hx + 1.8f, hy + 3.4f, 0.8f, 0xe890a8);
+    }
+    if (spc == SPECIES_BUDGIE) {                                               /* a budgie: the crown is the body's colour, the throat spotted */
         b_ell(F, hx - 1.2f, hy - 2.6f, 3.6f, 2.0f, shade(body, 0.95f));
         for (int i = 0; i < 3; i++) b_ell(F, hx + 1.5f + i * 1.1f, hy + 4.2f, 0.6f, 0.6f, dark);
     }
-    if (sp == SHAPE_CLASSIC) b_ell(F, hx + 1.2f, hy + 1, 1.7f, 1.4f, acc);   /* a cheek patch */
-    const uint32_t beak = sp == SHAPE_BULBOUS ? 0xd8402a : sp == SHAPE_SLENDER ? 0xd8b898 : 0xf0a070;
+    if (SPECIES[spc].cheek == 1) b_ell(F, hx + 1.2f, hy + 1, 1.7f, 1.4f, acc);   /* a canary's cheek patch */
     if (sp == SHAPE_CLASSIC) b_tri(F, hx + 4, hy - 1.5f, hx + 4, hy + 1.3f, hx + 7.5f, hy + 0.2f + dip, beak);
     else { b_tri(F, hx + 3.8f, hy - 1.8f, hx + 3.8f, hy + 1.8f, hx + 6.6f, hy + 0.8f, beak); b_ell(F, hx + 5.8f, hy + 1.4f, 0.8f, 1.0f, shade(beak, 0.8f)); }
-    if (sp == SHAPE_SLENDER) b_ell(F, hx + 3.7f, hy - 1.9f, 1.0f, 0.7f, 0x6a8ad8);  /* the cere */
+    if (spc == SPECIES_BUDGIE) b_ell(F, hx + 3.7f, hy - 1.9f, 1.0f, 0.7f, 0x6a8ad8);  /* the cere */
     if (b->sing > 0 && sinf(b->anim * 26) > 0) b_tri(F, hx + 4, hy + 0.6f, hx + 4, hy + 2.6f, hx + 6.8f, hy + 2.2f, beak);   /* singing: the beak open */
     if (b->act == ACT_BATH) {                                                  /* splashing: drops thrown up round it */
         for (int i = 0; i < 6; i++) {
@@ -1243,8 +1328,7 @@ static void draw_seed(const tank_t *t) {
 void cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, float x, float y, float size, const fish_t *f, float room, double clock) {
     layout();
     g_fb = fb; g_stride = stride; g_ox = ox; g_oy = oy; g_w = w; g_h = h; g_dim = 1;
-    const int sp = f->shape % SHAPE_N;
-    const float tail = (sp == SHAPE_SLENDER ? 1.5f : sp == SHAPE_BULBOUS ? 0.65f : 0.95f) * (0.85f + 0.1f * (f->fins % 4));
+    const float tail = SPECIES[species_of(f)].tail;
     float s = size * 1.25f * (f->stage == STAGE_FRY ? 0.7f : f->stage == STAGE_JUV ? 0.85f : 1.0f);
     const float wide = 18 + 9 * tail;                                  /* its width at s = 1, the tail's tip to the beak's */
     if (room > 0 && wide * s > room * 30 * size) s = room * 30 * size / wide;   /* room: times a grown classic fish's length (~30 a size) */
@@ -1314,6 +1398,9 @@ bool cage_ball_rolling(void) { return false; }
 bool cage_bird_on_finger(int i) { (void)i; return false; }
 bool cage_bird_in_nest(int i) { (void)i; return false; }
 int  cage_nest_eggs(void) { return 0; }
+const char *const *cage_shape_names(void) { return NULL; }
+const char *const *cage_fins_names(void) { return NULL; }
+const char *cage_species_name(int shape, int fins) { (void)shape; (void)fins; return ""; }
 void cage_nest_site(float *cx, float *cy, float *r) { *cx = *cy = *r = 0; }
 const char *cage_bg_name(int bg) { (void)bg; return ""; }
 void cage_bg_words(int bg, const char **l1, const char **l2) { (void)bg; *l1 = *l2 = ""; }

@@ -11,6 +11,7 @@
  *   - THE SOUNDS: songs and take-offs are asked for in two minutes by day;
  *   - HAND-TAMING: under a still finger the trusting bird steps up (not the shy ones) and flies off when it lifts;
  *   - BREEDING: a staged arrival - the pair at the nest box, two eggs, the chick hatched in the box with two parents, fledged;
+ *   - THE SPECIES: a family and a kind name the species, the tank's names with the cage off; the nine drawn;
  *   - THE SHOP: the cage's names, no shrimp or crab for sale; with every toy, a bird bathes and the ball rolls;
  *   - THE MILLET: the scissors cut a spray where they cross it (a trim), a bare finger does not;
  *   - THE COVER BY HAND: a tap on the folded cloth covers the cage, a tap on the cover lifts it;
@@ -209,6 +210,34 @@ int selftest_cage(void) {
             CCHECK(!cage_bird_in_nest(chick), "the chick never fledged");
         }
         printf("selftest-cage: breeding: %d eggs, a chick (bird %d) in the nest, fledged\n", eggs, chick); }
+    {   /* THE SPECIES: the names (a family alone, a kind alone, the two together say the species) and the nine drawn */
+        char form[64];
+        snprintf(form, sizeof form, "%s %s", SHAPE_NAMES[SHAPE_CLASSIC], FINS_NAMES[FINS_VEIL]);
+        CCHECK(strcmp(cage_words(form), "GLOSTER") == 0, "the species: \"%s\" said \"%s\", not GLOSTER", form, cage_words(form));
+        snprintf(form, sizeof form, "%s  %s  %s", SHAPE_NAMES[SHAPE_BULBOUS], FINS_NAMES[FINS_SAIL], PATTERN_NAMES[0]);
+        CCHECK(strcmp(cage_words(form), "CONURE  BARS") == 0, "the species: \"%s\" said \"%s\", not CONURE  BARS", form, cage_words(form));
+        CCHECK(strcmp(SHAPE_NAMES[SHAPE_SLENDER], "PARAKEET") == 0 && strcmp(FINS_NAMES[FINS_CLASSIC], "PLAIN") == 0, "the names: %s, %s", SHAPE_NAMES[SHAPE_SLENDER], FINS_NAMES[FINS_CLASSIC]);
+        CCHECK(strcmp(cage_species_name(SHAPE_SLENDER, FINS_VEIL), "COCKATIEL") == 0, "slender + veil is %s", cage_species_name(SHAPE_SLENDER, FINS_VEIL));
+        cage_set_on(false);
+        CCHECK(strcmp(SHAPE_NAMES[SHAPE_SLENDER], "SLENDER") == 0, "the cage off, a slender body is called %s", SHAPE_NAMES[SHAPE_SLENDER]);
+        cage_set_on(true);
+        if (prefix) {
+            for (int i = 0; i < TANK_W * TANK_H; i++) g_fb[i] = 0xdefb;
+            static const uint32_t SB[9] = { 0xf2c832, 0xe8b830, 0x58b048, 0x5ab84a, 0xa8a8a8, 0x6ac85a, 0x58c050, 0xf4f4f0, 0xf0b828 },
+                                  SA[9] = { 0xe07838, 0xf0e050, 0xd83828, 0xf0e050, 0xf0d848, 0x70c868, 0xf07848, 0xf8e8a0, 0xf07030 },
+                                  SF[9] = { 0xc8a020, 0xa88820, 0x3a8a3a, 0x2a5a1e, 0x787878, 0x3a7a2a, 0x2a7a3a, 0xe0e0d8, 0x3a8a3a };
+            for (int k = 0; k < 9; k++) {
+                fish_t g; memset(&g, 0, sizeof g);
+                g.shape = (uint8_t)(k / 3); g.fins = (uint8_t)(k % 3); g.stage = STAGE_ADULT; g.size = g.base_size = 1;
+                g.color = SB[k]; g.accent = SA[k]; g.fin = SF[k]; g.pattern = (uint8_t)(k == 3);
+                const float cw = TANK_W / 3.0f, ch = TANK_H / 3.0f;
+                cage_draw_still(g_fb, TANK_W, 0, 0, TANK_W, TANK_H, cw * (k % 3 + 0.5f), ch * (k / 3 + 0.5f), 2.2f, &g, 0, 0);
+                const char *nm = cage_species_name(g.shape, g.fins);
+                render_text(g_fb, TANK_W, (int)(cw * (k % 3 + 0.5f)) - (int)strlen(nm) * 3 - PAGE_X, (int)(ch * (k / 3 + 0.5f) + 34) - PAGE_Y, 1, 0x203040, nm);   /* (page coordinates) */
+            }
+            shot(prefix, "species");
+        }
+        printf("selftest-cage: the species: nine, named (GLOSTER, CONURE, COCKATIEL ...)\n"); }
     {   /* THE SHOP: the cage's catalogue - its names, nothing hidden for sale, the toys drawn; the bath and the ball used */
         int area, page, row;
         CCHECK(strcmp(cage_item(2)->name, "LADDER") == 0 && cage_item(5) == NULL, "the castle is %s, the shrimp %s", cage_item(2)->name, cage_item(5) ? "sold" : "not sold");

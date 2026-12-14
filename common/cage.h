@@ -71,6 +71,11 @@ bool  cage_ball_rolling(void);              /* (tests) the ball is rolling */
 bool  cage_bird_on_finger(int i);            /* (tests) bird i stands on the keeper's finger (hand-taming) */
 bool  cage_bird_in_nest(int i);              /* (tests) bird i is in the nest box or on its roof */
 int   cage_nest_eggs(void);                  /* (tests) eggs on the straw */
+/* THE SPECIES: a bird's body gene is its family, its fins gene its kind; the two make one of nine species (inherited
+ * as the genes are). The names, while the cage is on (NULL: off, the tank's); a species' name for a shape and fins */
+const char *const *cage_shape_names(void);
+const char *const *cage_fins_names(void);
+const char *cage_species_name(int shape, int fins);
 /* THE NEST BOX: where the courting pair dances (tank.c's court_site, in a cage): its middle and reach */
 void  cage_nest_site(float *cx, float *cy, float *r);
 void  cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit);
