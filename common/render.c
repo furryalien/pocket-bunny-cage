@@ -3,6 +3,7 @@
  * the keeper trims. Everything is drawn
  * into a bare RGB565 buffer; night dims the palette. */
 #include "render.h"
+#include "cage.h"         /* pocket-cage: THE BIRD CAGE */
 #ifdef TANK_P4                                    /* THE BIG SCREENS' PAGES (render_big.c, included at this file's end): the keeper page's own
                                                      public names are that file's there; the small page keeps them as <name>_small */
 void render_milestones_small(const tank_t *t, uint16_t *fb, int stride);
@@ -9944,6 +9945,9 @@ static bool g_oc_async_emul;                     /* (the sim: core 1's raster do
 void render_debug_octo_async(bool on) { g_oc_async_emul = on; octopus_set_async(on); }
 static void render_tank_(const tank_t *t, uint16_t *fb, int stride);
 void render_tank(const tank_t *t, uint16_t *fb, int stride) {
+#ifdef PT_CAGE
+    if (cage_on()) { cage_render(t, fb, stride); return; }   /* pocket-cage: the cage draws the whole frame (cage.c) */
+#endif
     render_tank_(t, fb, stride);
     if (g_oc_async_emul && octopus_async_prep()) octopus_async_build();
 }

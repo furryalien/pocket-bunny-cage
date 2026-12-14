@@ -59,6 +59,16 @@ ifdef CAGE
 BUILD   := $(BUILD)-cage
 OUT     := $(patsubst fishsim%,cagesim%,$(OUT))
 ROUNDF  += -DPT_CAGE
+# `make CAGE=1 TALL=1` (./cagesim-tall), and the tablet's `make CAGE=1 W3TANK=1`: THE TALL CAGE - the watch's portrait world,
+# whose pages are laid out for a narrow glass, made as tall as a 16:10 screen held upright: 410 x 656 fills 800 x 1280
+# exactly. CAGE_H=... another height (a phone: 410 x 843 is 1080 x 2220's shape). On a landscape screen the sim turns it.
+ifneq ($(or $(TALL),$(W3TANK)),)
+ROUNDF  := $(filter-out -DTANK_P4 -DTANK_TAB5 -DTANK_W=%,$(ROUNDF)) -DTANK_WATCH -DTANK_H=$(or $(CAGE_H),656)
+ifdef TALL
+BUILD   := build-tall-cage
+OUT     := cagesim-tall
+endif
+endif
 endif
 
 CFLAGS  := $(ROUNDF) $(EXTRA_CFLAGS) -O2 -std=c11 $(ARCH) -I. -I../common -I../common/llm -DSOUNDS_BIN='"../assets/sounds/sounds.bin"' -DPT_VERSION='"$(shell git describe --always --dirty --exclude='*' 2>/dev/null || echo sim)"' $(SDL_CFLAGS) \
@@ -112,6 +122,7 @@ APP_SRCS  += selftest_clock_check.c    # THE CLOCK CHECK: a chip that ran but is
 APP_SRCS  += selftest_home.c   # A HARD BOOT LOADS THE MAIN TANK: which tank comes back, and the swap (0.4.2)
 APP_SRCS  += selftest_pw.c   # (0.4.3 audit r1, reviewer PW: a harness)
 APP_SRCS  += selftest_wifi3.c   # THREE SAVED NETWORKS (0.4.2, common/wifi_nets.h)
+APP_SRCS  += ../common/cage.c selftest_cage.c   # pocket-cage: THE BIRD CAGE (PT_CAGE; empty in a tank build)
 APP_SRCS  += selftest_ten.c   # TEN FISH on the big screens: the save's fish tail (0.4.3)
 APP_SRCS  += updui_shot.c   # --selftest-updui and --updui-shot: the UPDATES page's two faces, and every state's picture (0.4.2)
 APP_SRCS  += ../common/octopus.c ../common/octo.c   # THE OCTOPUS, a sim prototype (docs/octopus.md): --octopus, --octopus-shot

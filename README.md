@@ -8,9 +8,8 @@ tablets, phones and Linux devices. The same 14M model makes the birds'
 decisions; perches, seed, water and a floor to keep clean take the place of the
 water, flakes and algae.
 
-**Status: phase 0.** The code is still the tank. This phase makes pocket-cage
-its own app, so it can be installed beside a pocket-tank without the two
-touching each other:
+**Phase 0** made pocket-cage its own app, so it can be installed beside a
+pocket-tank without the two touching each other:
 
 | | pocket-tank | pocket-cage |
 |---|---|---|
@@ -22,6 +21,18 @@ touching each other:
 
 `make CAGE=1` defines `PT_CAGE`, the switch the cage's code is built behind;
 without it the tank builds as it always has, and its self-tests still run.
+
+**Phase 1 (in progress): the cage.** Birds on perches in a tall brass cage,
+the seed cup, the water dish and droppings to clean:
+
+```bash
+cd sim
+make CAGE=1 TALL=1 && ./cagesim-tall --zoom 2      # the tall cage in a window
+make CAGE=1 W3TANK=1 && ./cagesim-w3tank --fullscreen   # the W3-810: turned to stand up on its landscape screen
+```
+
+Tap the seed cup or the water dish to fill it, stroke along the floor to clean
+it, F drops seed, L hands the birds to the model.
 
 The plan, the decisions so far and the phases are in
 [docs/CAGE_PLAN.md](docs/CAGE_PLAN.md). Fixes from pocket-tank are merged in

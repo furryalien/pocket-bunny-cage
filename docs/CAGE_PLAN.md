@@ -140,6 +140,31 @@ Left alone on purpose (merge-friendly, or for a later phase):
 - the self-tests adapted: `--selftest-llm`, `--selftest-touch`, `--selftest-home`
 - `make W3TANK=1` → the cage on the tablet, with its launcher
 
+Done on `cage/phase-1` (2026-12-13):
+
+- `common/cage.c`: the cage drawn whole (a plain wall, a domed brass cage, four
+  perches, the swing, the seed cup, the water dish, the mirror, the bell) and
+  the birds: each fish is a bird that acts on its goal (the remap above), flies
+  there in an arc, sits, hops along, clings to the bars, sleeps fluffed at
+  night. The fish's x / y follow the bird, so taps, food and the friend
+  distances find it where it is drawn. Species from the body shape (CLASSIC a
+  canary / finch, SLENDER a budgie, BULBOUS a lovebird), colours from the
+  fish's inherited ones.
+- the tall world: `make CAGE=1 TALL=1` (`./cagesim-tall`) and the tablet's
+  `make CAGE=1 W3TANK=1` build the watch's portrait world 410 x 656
+  (`CAGE_H=` another height). The watch's pages already fit a narrow glass.
+- THE TURN: a tall glass full screen on a landscape screen is drawn turned a
+  quarter clockwise and the touches turned back (`--turn 0|1|3`).
+- chores: the seed cup (50 pecks a fill; tap to fill - a feeding, its first
+  pecks meals from you), the water dish (tap to fill; dry worries the birds),
+  droppings (a stroke along the floor cleans them; many unsettle the birds).
+  Kept in `cage.dat` beside the save.
+- `--selftest-cage`; `CAGE_SHOT=<prefix>` writes pictures.
+
+Still to do in phase 1: the words and pictures that say fish (setup, cards,
+keeper page, shop), the auto-keeper's cage chores (fill, clean), the cover at
+night, and a W3-810 launcher for the cage.
+
 ### Phase 2: Android, the night, the shop, the song
 
 - apktank in portrait (activity locked to portrait, the tall world)
