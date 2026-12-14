@@ -12,6 +12,8 @@
 #include "tank.h"
 #include "render.h"
 #include "tank_events.h"
+#include "progression.h"
+#include "backgrounds.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -79,7 +81,7 @@ static void where_span(int w, float *x0, float *x1) {
 
 /* ---- the birds -------------------------------------------------------------- */
 
-enum { ACT_SIT, ACT_PECK, ACT_DRINK, ACT_SLEEP, ACT_LOOK, ACT_CLING };
+enum { ACT_SIT, ACT_PECK, ACT_DRINK, ACT_SLEEP, ACT_LOOK, ACT_CLING, ACT_BATH };
 
 typedef struct {
     bool     init;
@@ -171,19 +173,81 @@ static void fly_to(bird_t *b, int w, float x, bool hop) {
 /* THE MILLET (the tank's grass): a spray for each of the tank's first three beds, clipped to the right bars, the left
  * bars and the dome, hanging as long as its bed is tall (the bed grows as the grass did). The scissors cut a spray where
  * a stroke crosses it; a bird clinging beside one pecks it shorter, and it feeds a little */
-#define MILLET_N        3
+#define MILLET_N        4      /* (the 4th: the shop's MILLET SPRAY, the tank's sword plant bed) */
 #define MILLET_LEN0     0.04f      /* a spray's length at height 0, of TANK_H ... */
 #define MILLET_LEN1     0.30f      /* ... and what a bed's whole height adds */
 #define MILLET_PECK_S   0.004f     /* a bed's height a pecking bird takes a second */
 #define MILLET_FEED_S   0.06f      /* and the hunger it eases a second */
 static float dome_y(float x);
-static float millet_x(int m) { return m == 0 ? L.cr - 13 * L.k : m == 1 ? L.cl + 13 * L.k : L.cx + 0.2f * TANK_W; }
-static float millet_top(int m) { return m == 2 ? dome_y(millet_x(m)) + 3 * L.k : L.rail + 8 * L.k; }
+static float millet_x(int m) { return m == 0 ? L.cr - 13 * L.k : m == 1 ? L.cl + 13 * L.k : m == 2 ? L.cx + 0.2f * TANK_W : L.cx - 0.25f * TANK_W; }
+static float millet_top(int m) { return m >= 2 ? dome_y(millet_x(m)) + 3 * L.k : L.rail + 8 * L.k; }
 static float millet_len(const tank_t *t, int m) {
     if (m >= tank_veg_beds(t)) return 0;
     return (MILLET_LEN0 + MILLET_LEN1 * t->veg_growth[m]) * TANK_H;
 }
 static int millet_of_bars(int w) { return w == W_BARS_R ? 0 : w == W_BARS_L ? 1 : -1; }
+
+/* ---- THE SHOP (phase 2): the tank's catalogue said of a cage. The same rows, prices, bits and saves; each piece that
+ * has a cage meaning is drawn in the cage, at its own place; the rest are not sold in the cage (yet: the companions are
+ * phase 3's). Index = SD_ITEMS's row */
+static const struct { const char *name, *w1, *w2; } CAGE_ITEM[SD_ITEM_COUNT] = {
+    /* 0 PLANT   */ { "MILLET SPRAY", "A FOURTH SPRAY TO PECK,", "CLIPPED UNDER THE DOME" },
+    /* 1 SNAIL   */ { "CUTTLEBONE",   "CLIPPED TO THE BARS,", "IT KEEPS BEAKS TRIM AND CALM" },
+    /* 2 CASTLE  */ { "LADDER",       "A WOODEN LADDER UP", "FROM THE FLOOR TO A PERCH" },
+    /* 3 CORAL   */ { "ROPE PERCH",   "A SOFT ROPE ACROSS THE CAGE,", "IN A COLOUR OF YOUR OWN" },
+    /* 4 CLUSTER */ { "BIRD BATH",    "A SHALLOW BATH ON THE FLOOR,", "THEY SPLASH AND PREEN" },
+    /* 5 SHRIMP  */ { NULL, NULL, NULL },
+    /* 6 URCHIN  */ { NULL, NULL, NULL },
+    /* 7 SEAHORSE*/ { "HAND PERCH",   "A PERCH FOR YOUR FINGER,", "TRUST GROWS TWICE AS FAST" },
+    /* 8 PUMPKIN */ { NULL, NULL, NULL },
+    /* 9 VOLCANO */ { "RATTLE BALL",  "A BALL WITH A BELL IN IT,", "THEY ROLL IT ON THE FLOOR" },
+    /* 10 CRAB   */ { NULL, NULL, NULL },
+    /* 11 OCTOPUS*/ { NULL, NULL, NULL },
+    /* 12 TREE   */ { NULL, NULL, NULL },
+};
+enum { IT_MILLET = 0, IT_CUTTLE = 1, IT_LADDER = 2, IT_ROPE = 3, IT_BATH = 4, IT_HAND = 7, IT_BALL = 9 };
+const sd_item_t *cage_item(int i) {
+    static sd_item_t it[SD_ITEM_COUNT];
+    if (i < 0 || i >= SD_ITEM_COUNT) return NULL;
+    if (!g_on) return &SD_ITEMS[i];
+    if (!CAGE_ITEM[i].name) return NULL;
+    it[i] = SD_ITEMS[i]; it[i].name = CAGE_ITEM[i].name; it[i].words = CAGE_ITEM[i].w1; it[i].words2 = CAGE_ITEM[i].w2;
+    return &it[i];
+}
+bool cage_item_hidden(int i) { return g_on && i >= 0 && i < SD_ITEM_COUNT && !CAGE_ITEM[i].name; }
+static bool has(const tank_t *t, int i) { return (t->sd_unlocks & SD_ITEMS[i].bit) && !(t->sd_shelved & SD_ITEMS[i].bit); }
+
+/* THE WALLS: the backgrounds, a colour each (the cage's wall in place of the water) */
+static const struct { const char *name, *w1, *w2; uint32_t top, bot; } WALL[BG_N] = {
+    { "CREAM",      "WARM PAPER,",           "THE CAGE'S FIRST WALL",      0xf4ead4, 0xdccba8 },
+    { "SAGE",       "A SOFT GREEN-GREY,",    "QUIET AS A GARDEN",          0xe2e8d4, 0xbcc8a8 },
+    { "SKY",        "A PALE MORNING BLUE,",  "AS IF BY AN OPEN WINDOW",    0xe0ecf4, 0xb4c8dc },
+    { "ROSE",       "A DUSTY PINK,",         "LIKE THE LOVEBIRDS' CHEEKS", 0xf4e0dc, 0xdcb8b0 },
+    { "LAVENDER",   "A PALE VIOLET,",        "FOR A CALM EVENING",         0xe8e0f0, 0xc4b8d8 },
+    { "BUTTER",     "A SUNNY YELLOW,",       "THE CANARIES' OWN",          0xf8f0c8, 0xe4d494 },
+    { "MINT",       "A COOL PALE GREEN,",    "FRESH AS NEW LEAVES",        0xe0f4e8, 0xb4dcc4 },
+    { "PEACH",      "A WARM ORANGE BLUSH,",  "LIKE A LATE AFTERNOON",      0xf8e4d0, 0xe4c0a0 },
+    { "SLATE",      "A COOL DEEP GREY,",     "THE COLOURS STAND OUT",      0xc8ccd4, 0x9ca4b0 },
+    { "DUSK BLUE",  "A DEEP EVENING BLUE,",  "THE BRASS GLOWS ON IT",      0x8c9cbc, 0x5c6c90 },
+    { "BRICK",      "AN OLD RED BRICK,",     "A COTTAGE KITCHEN WALL",     0xd8a890, 0xb07860 },
+};
+const char *cage_bg_name(int bg) { return WALL[(unsigned)bg < BG_N ? bg : 0].name; }
+void cage_bg_words(int bg, const char **l1, const char **l2) { bg = (unsigned)bg < BG_N ? bg : 0; *l1 = WALL[bg].w1; *l2 = WALL[bg].w2; }
+
+/* the toys' state: the ball rolls */
+static float g_ball_x = -1, g_ball_v, g_ball_spin;
+static void ball_tick(float dt) {
+    if (g_ball_x < 0) g_ball_x = L.cx - 0.05f * TANK_W;
+    g_ball_x += g_ball_v * dt; g_ball_spin += g_ball_v * dt / (5 * L.k);
+    g_ball_v *= expf(-1.6f * dt);
+    const float lo = L.cl + 7 * L.k, hi = L.cr - 7 * L.k;
+    if (g_ball_x < lo) { g_ball_x = lo; g_ball_v = fabsf(g_ball_v) * 0.6f; }
+    if (g_ball_x > hi) { g_ball_x = hi; g_ball_v = -fabsf(g_ball_v) * 0.6f; }
+}
+static float bath_x0(void) { return L.cl + 0.06f * TANK_W; }
+static float bath_x1(void) { return L.cl + 0.24f * TANK_W; }
+static float bath_top(void) { return L.floor_y - 16 * L.k * 0.95f; }                    /* where a bather stands */
+static float cuttle_y(void) { return L.rail + (L.floor_y - L.rail) * 0.38f; }
 
 /* what the goal asks of a bird: a place and an x on it, and how it faces there */
 static void choose(const tank_t *t, int i) {
@@ -200,7 +264,9 @@ static void choose(const tank_t *t, int i) {
             w = millet_len(t, 0) >= millet_len(t, 1) ? W_BARS_R : W_BARS_L;
         else { w = P_MID; x = L.p[P_MID].x0 + 8 * L.k; face = -1; }   /* at the seed cup */
         break; }
-    case GOAL_VISIT_BUBBLES: w = W_FLOOR; x = L.water_x0 - 7 * L.k; face = 1; break;   /* the water dish */
+    case GOAL_VISIT_BUBBLES:
+        if (has(t, IT_BATH) && rnd() < 0.5f) { w = W_FLOOR; x = (bath_x0() + bath_x1()) * 0.5f + rndr(-6, 6) * L.k; break; }   /* the bath */
+        w = W_FLOOR; x = L.water_x0 - 7 * L.k; face = 1; break;   /* the water dish */
     case GOAL_FOLLOW_FRIEND: {
         int best = -1; float bd = 1e9f;
         for (int j = 0; j < N_FISH_SLOTS; j++) {
@@ -216,10 +282,13 @@ static void choose(const tank_t *t, int i) {
         else { w = P_TOP; x = L.bell_x + 9 * L.k; face = -1; }                     /* the bell */
         break;
     case GOAL_REST: w = P_TOP; x = -1; break;
-    case GOAL_DART_PLAY: w = rnd() < 0.55f ? W_SWING : (int)(rnd() * N_PERCH); break;
+    case GOAL_DART_PLAY:
+        if (has(t, IT_BALL) && rnd() < 0.4f) { ball_tick(0); w = W_FLOOR; x = g_ball_x + (rnd() < 0.5f ? -1 : 1) * 9 * L.k; face = g_ball_x > x ? 1 : -1; break; }   /* the ball */
+        w = rnd() < 0.55f ? W_SWING : (int)(rnd() * N_PERCH); break;
     case GOAL_EXPLORE: default: {
         const float r = rnd();
         w = r < 0.14f ? W_BARS_L : r < 0.28f ? W_BARS_R : r < 0.42f ? W_FLOOR : (int)(rnd() * N_PERCH);
+        if (w == W_FLOOR && has(t, IT_BALL) && rnd() < 0.4f) { ball_tick(0); x = g_ball_x + (rnd() < 0.5f ? -1 : 1) * 9 * L.k; face = g_ball_x > x ? 1 : -1; }   /* to the ball */
         break; }
     }
     if (w == W_BARS_L || w == W_BARS_R) {
@@ -227,6 +296,7 @@ static void choose(const tank_t *t, int i) {
         const int m = millet_of_bars(w); const float len = m >= 0 ? millet_len(t, m) : 0;
         if (len > 0.06f * TANK_H && (f->goal.id == GOAL_SEEK_FOOD || rnd() < 0.5f))          /* beside the spray, its feet on the bars */
             b->by = fminf(L.floor_y - 40 * L.k, millet_top(m) + 16 * L.k + rnd() * (len - 4 * L.k));
+        else if (w == W_BARS_L && has(t, IT_CUTTLE) && rnd() < 0.5f) b->by = cuttle_y() + rndr(-2, 10) * L.k;     /* at the cuttlebone */
     }
     else {
         const float sx = spot_on(t, i, w, x);
@@ -258,9 +328,12 @@ static void land(const tank_t *t, int i) {
     if (b->where == W_BARS_L || b->where == W_BARS_R) b->act = ACT_CLING;
     else if (b->goal == GOAL_SEEK_FOOD && b->where == P_MID && b->x < L.p[P_MID].x0 + 14 * L.k) b->act = ACT_PECK;
     else if (b->goal == GOAL_SEEK_FOOD && b->where == W_FLOOR) b->act = ACT_PECK;
+    else if (b->goal == GOAL_VISIT_BUBBLES && b->where == W_FLOOR && has(t, IT_BATH) && b->x > bath_x0() && b->x < bath_x1()) { b->act = ACT_BATH; b->y = bath_top(); }
     else if (b->goal == GOAL_VISIT_BUBBLES && b->where == W_FLOOR) b->act = ACT_DRINK;
     else if (b->goal == GOAL_INSPECT_REEF) b->act = ACT_LOOK;
     if (b->goal == GOAL_DART_PLAY && b->where == W_SWING) g_sway_v += 0.9f * b->face;   /* a push on landing */
+    if ((b->goal == GOAL_DART_PLAY || b->goal == GOAL_EXPLORE) && b->where == W_FLOOR && has(t, IT_BALL) && fabsf(b->x - g_ball_x) < 16 * L.k)
+        g_ball_v = (g_ball_x >= b->x ? 1 : -1) * rndr(50, 90) * L.k;                     /* a shove, and the bell inside rings */
     (void)f;
 }
 
@@ -287,6 +360,7 @@ void cage_tick(tank_t *t, float dt) {
         if (g_sway > 0.5f) g_sway = 0.5f;
         if (g_sway < -0.5f) g_sway = -0.5f;
     }
+    ball_tick(dt);
     memset(t->algae, 0, sizeof t->algae);              /* (a cage has no glass to film: its dirt is the droppings) */
     {   const float want = t->night ? 1.0f : 0.0f, step = dt / COVER_S;   /* the cover down with the light out, lifted with it on */
         g_cover = g_cover < want ? fminf(want, g_cover + step) : fmaxf(want, g_cover - step); }
@@ -342,6 +416,9 @@ void cage_tick(tank_t *t, float dt) {
                     }
                 }
             }
+            if (b->act == ACT_BATH) f->stress = fmaxf(0, f->stress - 0.3f * dt);           /* a splash: it settles */
+            if (b->where == W_BARS_L && has(t, IT_CUTTLE) && fabsf(b->y - cuttle_y()) < 16 * L.k)
+                f->stress = fmaxf(0, f->stress - 0.15f * dt);                                /* at the cuttlebone */
             if (b->act == ACT_DRINK) {                    /* at the dish: it drinks it down - a dry one worries it */
                 if (C.water > 0) { C.water -= WATER_PER_S * dt; if (C.water < 0) C.water = 0; }
                 else f->stress = fminf(10, f->stress + 0.05f * dt);
@@ -495,6 +572,8 @@ int cage_autokeep(tank_t *t) {
     if (C.n >= AK_CAGE_DIRTY) { C.n = 0; did |= 4; }
     return did;
 }
+bool cage_bird_bathing(int i) { return i >= 0 && i < N_FISH_SLOTS && B[i].init && B[i].act == ACT_BATH; }
+bool cage_ball_rolling(void) { return fabsf(g_ball_v) > 5 * L.k; }
 float cage_cover(void) { return g_cover; }
 void cage_cover_toggle(tank_t *t) { flip_light(t); tank_handled(t); }
 void cage_cover_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; roll_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
@@ -586,10 +665,11 @@ static void line(float x0, float y0, float x1, float y1, float w, uint32_t c) {
 }
 
 /* the wall behind: plain warm paper */
-static void draw_wall(void) {
+static void draw_wall(const tank_t *t) {
     const float k = L.k;
+    const int bg = t->bg_now < BG_N ? t->bg_now : 0;                      /* THE WALLS: the shop's backgrounds */
     for (int y = 0; y < TANK_H; y++) {
-        const uint16_t a = pk(mix(0xf4ead4, 0xdccba8, (float)y / TANK_H));   /* a plain wall, lighter at the top */
+        const uint16_t a = pk(mix(WALL[bg].top, WALL[bg].bot, (float)y / TANK_H));   /* a plain wall, lighter at the top */
         uint16_t *row = g_fb + (size_t)y * g_stride;
         for (int x = 0; x < TANK_W; x++) row[x] = a;
     }
@@ -626,6 +706,98 @@ static void draw_roll(void) {
     ellipse(x1 - r, yb, r * 0.95f, r * 0.95f, 0x7a4a8a);
 }
 
+/* THE TOYS (the shop's pieces in the cage). At a box (x, y) of side `z` for the shop's icons, or at their places */
+static void ladder_at(float x0, float y0, float x1, float y1, float w, int rungs) {     /* foot (x0, y0) to top (x1, y1) */
+    const float dx = x1 - x0, dy = y1 - y0, d = sqrtf(dx * dx + dy * dy), nx = -dy / d * w * 0.5f, ny = dx / d * w * 0.5f;
+    const float lw = fmaxf(1.2f, w * 0.14f);
+    for (int r = 1; r <= rungs; r++) { const float u = (r - 0.3f) / rungs; line(x0 + dx * u + nx, y0 + dy * u + ny, x0 + dx * u - nx, y0 + dy * u - ny, lw * 0.8f, 0xa87848); }
+    line(x0 + nx, y0 + ny, x1 + nx, y1 + ny, lw, 0x8a5a2b); line(x0 - nx, y0 - ny, x1 - nx, y1 - ny, lw, 0x8a5a2b);
+}
+static void rope_at(float x0, float y0, float x1, float y1, float sag, float w, uint32_t c) {  /* a sagging rope, striped */
+    const int n = (int)(fabsf(x1 - x0) / (w * 0.6f)) + 2;
+    for (int i = 0; i < n; i++) {
+        const float u = (float)i / (n - 1), x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u + sag * 4 * u * (1 - u);
+        ellipse(x, y, w * 0.55f, w * 0.5f, (i & 1) ? c : tint(c, 0.35f));
+    }
+}
+static void bath_at(float x0, float x1, float y, float h) {                               /* a bird bath: a white bowl on a foot (y the floor) */
+    const float cx = (x0 + x1) * 0.5f, rx = (x1 - x0) * 0.5f;
+    rect(cx - rx * 0.45f, y - h * 0.25f, cx + rx * 0.45f, y, 0xd8d4cc);                   /* its foot */
+    rect(cx - rx * 0.18f, y - h * 0.75f, cx + rx * 0.18f, y - h * 0.2f, 0xe8e4dc);
+    ellipse(cx, y - h * 0.8f, rx, h * 0.32f, 0xb8b4ac);                                      /* the bowl: its underside, */
+    ellipse(cx, y - h * 0.92f, rx, h * 0.3f, 0xf4f0e8);                                      /* its rim, */
+    ellipse(cx, y - h * 0.95f, rx * 0.85f, h * 0.2f, 0x6ab0e0);                              /* the water */
+    ellipse(cx - rx * 0.3f, y - h * 1.0f, rx * 0.25f, h * 0.06f, 0xc8e8f8);
+}
+static void ball_at(float x, float y, float r, float spin) {                              /* a wicker ball with a bell in it */
+    ellipse(x, y, r, r, 0xd84838);
+    for (int i = 0; i < 3; i++) {                                                          /* its weave, turning as it rolls */
+        const float a = spin + i * 1.047f, cx = x + cosf(a) * r * 0.45f;
+        ellipse(cx, y, r * 0.18f, r * 0.85f, 0xf0c040);
+    }
+    ellipse(x, y, r * 0.3f, r * 0.3f, 0xe8c050);
+    ellipse(x - r * 0.35f, y - r * 0.4f, r * 0.22f, r * 0.18f, 0xf8a090);
+}
+static void cuttle_at(float x, float y, float h) {                                        /* a cuttlebone and its clip */
+    ellipse(x, y, h * 0.22f, h * 0.5f, 0xe8e0d0);
+    ellipse(x + h * 0.05f, y, h * 0.14f, h * 0.42f, 0xfaf6ee);
+    rect(x - h * 0.08f, y - h * 0.55f, x + h * 0.08f, y - h * 0.3f, 0xb8b8b8);
+}
+static void hand_perch_at(float x0, float x1, float y, float h) {                          /* a T: a dowel on a handle */
+    line(x0, y, x1, y, h * 0.22f, 0x8a5a2b);
+    line((x0 + x1) * 0.5f, y, (x0 + x1) * 0.5f + h * 0.15f, y + h, h * 0.2f, 0x9a6a3b);
+    ellipse((x0 + x1) * 0.5f + h * 0.17f, y + h, h * 0.18f, h * 0.12f, 0x6a4a2b);
+}
+static void millet_at(float x, float y0, float y1, float k);
+static void draw_toys(const tank_t *t) {
+    const float k = L.k, span = L.floor_y - L.rail;
+    if (has(t, IT_CUTTLE)) cuttle_at(L.cl + 7 * k, cuttle_y(), 30 * k);
+    if (has(t, IT_ROPE)) rope_at(L.cl + 2 * k, L.rail + span * 0.66f, L.cx - 0.05f * TANK_W, L.rail + span * 0.62f, 12 * k, 6 * k, tank_coral_rgb(t));
+    if (has(t, IT_LADDER)) {
+        const perch_t *p = &L.p[P_LOW];
+        ladder_at(p->x0 - 30 * k, L.floor_y - 1 * k, p->x0 + 4 * k, p->y + 2 * k, 13 * k, 4 + progression_stage(t, IT_LADDER));
+    }
+    if (has(t, IT_BATH)) bath_at(bath_x0(), bath_x1(), L.floor_y - 2 * k, 16 * k);
+    if (has(t, IT_BALL)) ball_at(g_ball_x < 0 ? L.cx : g_ball_x, L.floor_y - 9 * k, 7 * k, g_ball_spin);
+}
+static void draw_toys_front(const tank_t *t) {                                            /* outside the bars, leaning on them */
+    const float k = L.k;
+    if (has(t, IT_HAND)) {
+        const float x = L.cr + 0.035f * TANK_W, y = L.floor_y - 48 * k;
+        line(x, y, x - 3 * k, L.floor_y + 4 * k, 3.5f * k, 0x9a6a3b);                       /* the handle, on the shelf */
+        line(x - 9 * k, y, x + 9 * k, y, 4 * k, 0x8a5a2b);                                   /* the dowel */
+        ellipse(x - 3 * k, L.floor_y + 4 * k, 4 * k, 2 * k, 0x6a4a2b);
+    }
+}
+
+/* THE SHOP'S PICTURES: the piece in a 32 x 32 box at (x, y) times s (render.c's rows and modals); lit or locked (dim) */
+void cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int item, bool lit, const tank_t *t) {
+    layout();
+    g_fb = fb; g_stride = stride; g_ox = ox; g_oy = oy; g_w = w; g_h = h; g_dim = lit ? 1.0f : 0.4f;
+    const float z = 32.0f * sc, X = (float)x, Y = (float)y, q = z / 32;
+    switch (item) {
+    case IT_MILLET: millet_at(X + z * 0.5f, Y + 2 * q, Y + z - 2 * q, q * 0.9f); break;
+    case IT_CUTTLE: cuttle_at(X + z * 0.5f, Y + z * 0.55f, z * 0.8f); break;
+    case IT_LADDER: ladder_at(X + z * 0.3f, Y + z - 2 * q, X + z * 0.7f, Y + 2 * q, 10 * q, 5); break;
+    case IT_ROPE:   rope_at(X + 2 * q, Y + z * 0.35f, X + z - 2 * q, Y + z * 0.35f, 9 * q, 4.5f * q, t ? tank_coral_rgb(t) : 0xe87040); break;
+    case IT_BATH:   bath_at(X + 2 * q, X + z - 2 * q, Y + z * 0.85f, 14 * q); break;
+    case IT_HAND:   hand_perch_at(X + 3 * q, X + z - 3 * q, Y + z * 0.3f, 18 * q); break;
+    case IT_BALL:   ball_at(X + z * 0.5f, Y + z * 0.5f, 12 * q, 0.6f); break;
+    default: break;
+    }
+}
+/* a wall's swatch: its colour, a brass arch over it */
+void cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit) {
+    layout();
+    g_fb = fb; g_stride = stride; g_ox = ox; g_oy = oy; g_w = w; g_h = h; g_dim = lit ? 1.0f : 0.4f;
+    bg = (unsigned)bg < BG_N ? bg : 0;
+    const float z = 32.0f * sc, q = z / 32;
+    for (int r = 0; r < (int)z; r++) rect((float)x, (float)(y + r), x + z, (float)(y + r + 1), mix(WALL[bg].top, WALL[bg].bot, r / z));
+    for (int i = 0; i < 5; i++) { const float bx = x + (6 + i * 5) * q; rect(bx, y + 10 * q, bx + 1 * q, y + z - 3 * q, BRASS); }
+    for (float a = 0; a < 3.1416f; a += 0.05f) rect(x + 16 * q - cosf(a) * 11 * q, y + 11 * q - sinf(a) * 7 * q, x + 16 * q - cosf(a) * 11 * q + 1.2f * q, y + 11 * q - sinf(a) * 7 * q + 1.2f * q, BRASS);
+    rect((float)x, y + z - 3 * q, x + z, y + z, 0xa07850);
+}
+
 static void draw_millet(const tank_t *t) {
     const float k = L.k;
     for (int m = 0; m < MILLET_N && m < tank_veg_beds(t); m++) {
@@ -634,18 +806,19 @@ static void draw_millet(const tank_t *t) {
         rect(x - 3 * k, top - 3 * k, x + 3 * k, top + 1 * k, 0xb8b8b8);                     /* its clip */
         rect(x - 3 * k, top - 3 * k, x + 3 * k, top - 2 * k, 0xe0e0e0);
         line(x, top, x + sway * 0.3f, top + 10 * k, 1.4f * k, 0xa88a4a);                     /* the stem */
-        const float h0 = top + 7 * k, h1 = top + len;                                         /* the seed head */
-        if (h1 <= h0) continue;
-        for (float y = h0; y < h1; y += 1.5f * k) {
-            const float u = (y - h0) / (h1 - h0 + 1e-3f), w = (5.2f - 3.0f * u * u) * k;    /* plump, then a tapering tip */
-            const float cx = x + sway * u;
-            const int n = (int)((y - h0) / (1.5f * k));
-            const float j = ((n * 7) % 5 - 2) * 0.3f * k;                                     /* the seeds lie unevenly */
-            ellipse(cx - w * 0.6f + j, y, 1.7f * k, 1.3f * k, 0xb08838);
-            ellipse(cx + w * 0.6f - j, y + 0.7f * k, 1.7f * k, 1.3f * k, 0xc49640);
-            ellipse(cx - w * 0.2f, y + 0.3f * k, 1.6f * k, 1.2f * k, 0xd8b058);
-            ellipse(cx + w * 0.2f + j, y + 1.0f * k, 1.5f * k, 1.1f * k, 0xead078);
-        }
+        const float h0 = top + 7 * k, h1 = top + len;
+        if (h1 > h0) millet_at(x + sway, h0, h1, k);
+    }
+}
+static void millet_at(float x, float h0, float h1, float k) {                               /* a seed head from h0 down to h1 */
+    for (float y = h0; y < h1; y += 1.5f * k) {
+        const float u = (y - h0) / (h1 - h0 + 1e-3f), w = (5.2f - 3.0f * u * u) * k;    /* plump, then a tapering tip */
+        const int n = (int)((y - h0) / (1.5f * k));
+        const float j = ((n * 7) % 5 - 2) * 0.3f * k;                                     /* the seeds lie unevenly */
+        ellipse(x - w * 0.6f + j, y, 1.7f * k, 1.3f * k, 0xb08838);
+        ellipse(x + w * 0.6f - j, y + 0.7f * k, 1.7f * k, 1.3f * k, 0xc49640);
+        ellipse(x - w * 0.2f, y + 0.3f * k, 1.6f * k, 1.2f * k, 0xd8b058);
+        ellipse(x + w * 0.2f + j, y + 1.0f * k, 1.5f * k, 1.1f * k, 0xead078);
     }
 }
 
@@ -858,6 +1031,12 @@ static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
     if (sp == SHAPE_CLASSIC) b_tri(F, hx + 4, hy - 1.5f, hx + 4, hy + 1.3f, hx + 7.5f, hy + 0.2f + dip, beak);
     else { b_tri(F, hx + 3.8f, hy - 1.8f, hx + 3.8f, hy + 1.8f, hx + 6.6f, hy + 0.8f, beak); b_ell(F, hx + 5.8f, hy + 1.4f, 0.8f, 1.0f, shade(beak, 0.8f)); }
     if (sp == SHAPE_SLENDER) b_ell(F, hx + 3.7f, hy - 1.9f, 1.0f, 0.7f, 0x6a8ad8);  /* the cere */
+    if (b->act == ACT_BATH) {                                                  /* splashing: drops thrown up round it */
+        for (int i = 0; i < 6; i++) {
+            const float ph = fmodf(b->anim * 1.7f + i * 0.37f, 1.0f), side = (i & 1) ? 1 : -1;
+            b_ell(F, side * (4 + 9 * ph) + (i % 3), -2 - 10 * ph * (1.2f - ph), 0.9f, 1.1f, 0x9ad0f0);
+        }
+    }
     if (asleep) b_line(F, hx + 0.8f, hy - 1, hx + 2.8f, hy - 0.8f, 0.8f, dark);
     else { b_ell(F, hx + 1.9f, hy - 1.2f, 1.0f, 1.0f, dark); b_ell(F, hx + 2.2f, hy - 1.6f, 0.35f, 0.35f, 0xffffff); }
 }
@@ -895,10 +1074,11 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
     layout();
     g_fb = fb; g_stride = stride; g_ox = g_oy = 0; g_w = TANK_W; g_h = TANK_H;
     g_dim = t->night ? 0.42f : setup_active() ? 0.38f : 1.0f;   /* the setup's light words need the dark the tank's water gave them */
-    draw_wall();
+    draw_wall(t);
     draw_cage_back();
     draw_fixtures(t);
     draw_millet(t);
+    draw_toys(t);
     draw_seed(t);
     for (int pass = 0; pass < 2; pass++)                  /* the sitting birds, then the flying ones over them */
         for (int i = 0; i < N_FISH_SLOTS; i++) {
@@ -911,6 +1091,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
             draw_bird(f, b);
         }
     draw_cage_front();
+    draw_toys_front(t);
     draw_roll();
     draw_cover();
 }
@@ -937,6 +1118,14 @@ void cage_seed_spot(float *x, float *y) { *x = *y = 0; }
 void cage_water_spot(float *x, float *y) { *x = *y = 0; }
 void cage_cover_spot(float *x, float *y) { *x = *y = 0; }
 void cage_cover_toggle(tank_t *t) { (void)t; }
+const sd_item_t *cage_item(int i) { return i >= 0 && i < SD_ITEM_COUNT ? &SD_ITEMS[i] : NULL; }
+bool cage_item_hidden(int i) { (void)i; return false; }
+bool cage_bird_bathing(int i) { (void)i; return false; }
+bool cage_ball_rolling(void) { return false; }
+const char *cage_bg_name(int bg) { (void)bg; return ""; }
+void cage_bg_words(int bg, const char **l1, const char **l2) { (void)bg; *l1 = *l2 = ""; }
+void cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int item, bool lit, const tank_t *t) { (void)fb; (void)stride; (void)ox; (void)oy; (void)w; (void)h; (void)x; (void)y; (void)sc; (void)item; (void)lit; (void)t; }
+void cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit) { (void)fb; (void)stride; (void)ox; (void)oy; (void)w; (void)h; (void)x; (void)y; (void)sc; (void)bg; (void)lit; }
 int cage_state_size(void) { return 1; }
 void cage_state_get(void *buf) { (void)buf; }
 bool cage_state_set(const void *buf, int n) { (void)buf; (void)n; return false; }

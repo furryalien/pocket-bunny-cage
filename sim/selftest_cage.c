@@ -8,6 +8,7 @@
  *   - a hungry bird eats: the seed cup's seed is taken as a meal by tank.c (eaten counts go up, hunger down);
  *   - THE CHORES: seed is used, droppings gather; a tap fills the cup (a feeding) and the dish, a stroke along the floor
  *     cleans it, and the chores' state comes back from its bytes (and a damaged one does not);
+ *   - THE SHOP: the cage's names, no shrimp or crab for sale; with every toy, a bird bathes and the ball rolls;
  *   - THE MILLET: the scissors cut a spray where they cross it (a trim), a bare finger does not;
  *   - THE COVER BY HAND: a tap on the folded cloth covers the cage, a tap on the cover lifts it;
  *   - THE WORDS: the tank's said of a cage (FISH one BIRD or many BIRDS), and left alone with the cage off;
@@ -23,6 +24,7 @@
 #include "advisor.h"
 #include "progression.h"
 #include "cage.h"
+#include "backgrounds.h"
 
 #ifndef PT_CAGE
 int selftest_cage(void) { printf("selftest-cage: a tank build, no cage\n"); return 0; }
@@ -136,6 +138,34 @@ int selftest_cage(void) {
     if (prefix) shot(prefix, "chores");
     {   int diff = 0; for (int i = 1; i < TANK_W * TANK_H; i++) diff += g_fb[i] != g_fb[0];
         CCHECK(diff > TANK_W * TANK_H / 4, "the frame is nearly one colour (%d px differ)", diff); }
+    {   /* THE SHOP: the cage's catalogue - its names, nothing hidden for sale, the toys drawn; the bath and the ball used */
+        int area, page, row;
+        CCHECK(strcmp(cage_item(2)->name, "LADDER") == 0 && cage_item(5) == NULL, "the castle is %s, the shrimp %s", cage_item(2)->name, cage_item(5) ? "sold" : "not sold");
+        CCHECK(!render_shop_find(&T, 5, &area, &page, &row) && !render_shop_find(&T, 10, &area, &page, &row), "the shop lists a shrimp or a crab");
+        CCHECK(render_shop_find(&T, 9, &area, &page, &row) && render_shop_find(&T, 4, &area, &page, &row), "the shop has no ball or no bath");
+        const uint32_t keep = T.sd_unlocks;
+        for (int i = 0; i < SD_ITEM_COUNT; i++) if (cage_item(i)) T.sd_unlocks |= SD_ITEMS[i].bit;
+        tank_veg_set(&T, 3, 0.5f);
+        int bathed = 0, rolled = 0;
+        for (int n = 0; n < 30 * 600 && !(bathed && rolled); n++) {
+            const float ball0 = 0; (void)ball0;
+            tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt);
+            for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(&T, i) && T.fish[i].goal.id == GOAL_VISIT_BUBBLES) bathed |= cage_bird_bathing(i);
+            rolled |= cage_ball_rolling();
+        }
+        CCHECK(bathed, "no bird bathed in ten minutes with a bath");
+        CCHECK(rolled, "the ball never rolled in ten minutes");
+        render_tank(&T, g_fb, TANK_W);
+        if (prefix) shot(prefix, "toys");
+        {   int fx, fy; render_shop_foot_box(SHF_BG, &fx, &fy);                /* THE WALLS: the backgrounds' page, then a wall in use */
+            render_shop(&T, g_fb, TANK_W); render_shop_tap(&T, PAGE_X + fx + 10, PAGE_Y + fy + 10); render_shop(&T, g_fb, TANK_W);
+            if (prefix) shot(prefix, "walls");
+            render_shop_leave();
+            CCHECK(strcmp(bg_name(2), "SKY") == 0, "background 2 is %s in the cage", bg_name(2));
+            T.bg_now = 2; render_tank(&T, g_fb, TANK_W);
+            if (prefix) shot(prefix, "sky");
+            T.bg_now = 0; }
+        T.sd_unlocks = keep; }
     {   /* THE MILLET: the scissors' sideways stroke across a spray cuts it at that height, a trim; a bare finger does not */
         tank_veg_set(&T, 0, 0.6f);
         float mx, mtop, mlen; cage_millet_spot(&T, 0, &mx, &mtop, &mlen);

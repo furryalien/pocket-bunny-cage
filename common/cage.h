@@ -24,6 +24,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "tank.h"
+#include "progression.h"
 
 void cage_set_on(bool on);
 bool cage_on(void);
@@ -54,6 +55,20 @@ const char *cage_words(const char *s);
  * spray m's x, top and length (tests) */
 void  cage_cut(tank_t *t, float x, float y);
 void  cage_millet_spot(const tank_t *t, int m, float *x, float *top, float *len);
+
+/* THE SHOP: the tank's catalogue said of a cage (SD_ITEMS's rows: the sword plant a fourth millet spray, the snail a
+ * cuttlebone, the castle a ladder, the coral a rope perch, the reef cluster a bath, the seahorse a hand perch, the volcano a
+ * rattle ball). cage_item: the row as the cage says it (SD_ITEMS's own with the cage off; NULL: not sold in the cage),
+ * cage_item_hidden: left out of the cage's shop. The backgrounds are the wall's colours. The pictures: a 32 px box at
+ * (x, y) times sc, into fb as cage_draw_still's */
+const sd_item_t *cage_item(int i);
+bool  cage_item_hidden(int i);
+const char *cage_bg_name(int bg);
+void  cage_bg_words(int bg, const char **l1, const char **l2);
+void  cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int item, bool lit, const tank_t *t);
+bool  cage_bird_bathing(int i);              /* (tests) bird i is in the bath */
+bool  cage_ball_rolling(void);              /* (tests) the ball is rolling */
+void  cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit);
 
 /* THE AUTO-KEEPER's cage (autokeep.c, the touch apps): the cup filled when nearly empty (not with AUTO FEED off), the
  * dish too, the floor cleaned once AK_CAGE_DIRTY droppings lie there. The keeper's own work it is not: no feeding, no
