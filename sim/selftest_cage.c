@@ -28,6 +28,7 @@
 #include "advisor.h"
 #include "progression.h"
 #include "cage.h"
+#include "setup.h"
 #include "sounds.h"
 #include "backgrounds.h"
 
@@ -131,7 +132,35 @@ int selftest_cage(void) {
         CCHECK(cage_state_set(st, cage_state_size()), "the state did not load back");
         CCHECK(cage_droppings() == drops && cage_seed_level() == seed_used, "the state came back as %d droppings, seed %.2f (was %d, %.2f)",
                cage_droppings(), cage_seed_level(), drops, seed_used);
-        st[0] ^= 0xff; CCHECK(!cage_state_set(st, cage_state_size()), "a damaged state was taken"); }
+        st[0] ^= 0xff; CCHECK(!cage_state_set(st, cage_state_size()), "a damaged state was taken"); st[0] ^= 0xff;
+        /* THE SWING's place (the setup's HANG THE SWING): kept within its reach, saved, and a state from before it hangs it mid-cage */
+        float bx0, by0, bx1, by1;
+        cage_set_swing_x(0); cage_swing_box(&bx0, &by0, &bx1, &by1);
+        CCHECK((bx0 + bx1) / 2 > TANK_W * 0.3f && by0 < by1, "the swing hung at %.0f (wanted within reach, past %.0f)", (bx0 + bx1) / 2, TANK_W * 0.3f);
+        const float lo = (bx0 + bx1) / 2;
+        cage_set_swing_x(TANK_W); cage_swing_box(&bx0, &by0, &bx1, &by1);
+        const float hi = (bx0 + bx1) / 2;
+        CCHECK(hi < TANK_W * 0.7f && hi > lo + 50, "the swing's reach is %.0f .. %.0f", lo, hi);
+        cage_state_get(st); cage_set_swing_x(TANK_W / 2.0f);
+        CCHECK(cage_state_set(st, cage_state_size()), "the state with the swing did not load");
+        cage_swing_box(&bx0, &by0, &bx1, &by1);
+        CCHECK(fabsf((bx0 + bx1) / 2 - hi) < 1, "the swing came back at %.0f, not %.0f", (bx0 + bx1) / 2, hi);
+        CCHECK(cage_state_set(st, cage_state_size() - (int)sizeof(float)), "a state from before the swing's place was refused");
+        cage_swing_box(&bx0, &by0, &bx1, &by1);
+        CCHECK(fabsf((bx0 + bx1) / 2 - TANK_W / 2.0f) < 1, "a state from before the swing's place hung it at %.0f", (bx0 + bx1) / 2); }
+    {   /* the setup's page for it: HANG THE SWING (the tank's PLACE THE BUBBLES), a press and a drag below the buttons */
+        setup_begin(&T);
+        for (int n = 0; n < 20 && setup_page() != SETUP_PG_BUBBLES; n++) setup_activate(&T, SETUP_HIT_NEXT);
+        CCHECK(setup_page() == SETUP_PG_BUBBLES, "NEXT did not reach the swing's page (%d)", setup_page());
+        const float bub = T.bubble_x, ty = TANK_H * 0.6f;
+        setup_touch(&T, TANK_W * 0.36f, ty, true); setup_touch(&T, TANK_W * 0.40f, ty, true);
+        float sx0, sy0, sx1, sy1; cage_swing_box(&sx0, &sy0, &sx1, &sy1);
+        CCHECK(fabsf((sx0 + sx1) / 2 - TANK_W * 0.40f) < 2, "the drag hung the swing at %.0f, not %.0f", (sx0 + sx1) / 2, TANK_W * 0.40f);
+        CCHECK(T.bubble_x == bub, "the swing's page moved the bubble column");
+        render_tank(&T, g_fb, TANK_W); render_setup(&T, g_fb, TANK_W, 1.0f);
+        if (prefix) shot(prefix, "hang");
+        setup_touch(&T, TANK_W * 0.40f, ty, false);
+        setup_cancel(&T); cage_set_swing_x(TANK_W / 2.0f); }
     {   /* THE AUTO-KEEPER's cage: a low cup and dish filled, a dirty floor cleaned - never a feeding */
         cage_wipe(&T, 0, 0);                                         /* (nothing: not on the floor) */
         unsigned char st[1024]; cage_state_get(st);
@@ -236,6 +265,15 @@ int selftest_cage(void) {
                 render_text(g_fb, TANK_W, (int)(cw * (k % 3 + 0.5f)) - (int)strlen(nm) * 3 - PAGE_X, (int)(ch * (k / 3 + 0.5f) + 34) - PAGE_Y, 1, 0x203040, nm);   /* (page coordinates) */
             }
             shot(prefix, "species");
+            /* the launcher icon's picture (tools/make_cage_icon.sh crops it): a budgie on its perch before the bars */
+            for (int i = 0; i < TANK_W * TANK_H; i++) g_fb[i] = 0xeed7;                       /* the cage's cream */
+            for (int y = 0; y < TANK_H; y++)
+                for (int x = 7; x < TANK_W; x += 26) { g_fb[y * TANK_W + x] = 0xbc89; g_fb[y * TANK_W + x + 1] = 0xbc89; }   /* gold bars */
+            {   fish_t g; memset(&g, 0, sizeof g);
+                g.shape = 1; g.fins = 0; g.stage = STAGE_ADULT; g.size = g.base_size = 1;
+                g.color = SB[3]; g.accent = SA[3]; g.fin = SF[3]; g.pattern = 1;
+                cage_draw_still(g_fb, TANK_W, 0, 0, TANK_W, TANK_H, TANK_W / 2.0f, TANK_H / 2.0f, 4.0f, &g, 0, 0); }
+            shot(prefix, "icon");
         }
         printf("selftest-cage: the species: nine, named (GLOSTER, CONURE, COCKATIEL ...)\n"); }
     {   /* THE SHOP: the cage's catalogue - its names, nothing hidden for sale, the toys drawn; the bath and the ball used */

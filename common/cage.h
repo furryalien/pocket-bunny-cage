@@ -101,6 +101,10 @@ void  cage_cover_toggle(tank_t *t);         /* the cover down or up, as its tap 
 int   cage_state_size(void);
 void  cage_state_get(void *buf);
 bool  cage_state_set(const void *buf, int n);
+/* THE SWING's place (the setup's HANG THE SWING page): its hook to x (kept within its reach of the dome), saved in the state;
+ * its box, the wire's top on the dome to below its bar */
+void  cage_set_swing_x(float x);
+void  cage_swing_box(float *x0, float *y0, float *x1, float *y1);
 
 /* (the self-test) bird i: perched (not in flight), and where its feet are */
 bool cage_bird_perched(int i);

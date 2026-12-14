@@ -41,6 +41,12 @@ static struct {
     float bell_x, bell_y;            /* the bell (over the top perch's end) */
 } L;
 
+/* THE SWING hangs where the keeper hung it (the setup's HANG THE SWING page, in place of the tank's bubbles): its hook
+ * anywhere from SW_LO to SW_HI of the width (0.5, the middle, by default), on a wire down from the dome */
+#define SW_LO 0.32f
+#define SW_HI 0.68f
+static float g_swing_u = 0.5f;          /* 0 .. 1 across SW_LO .. SW_HI */
+
 static void layout(void) {
     if (L.ok) return;
     const float W = TANK_W, H = TANK_H;
@@ -53,7 +59,7 @@ static void layout(void) {
     L.p[P_RIGHT] = (perch_t){ W * 0.54f, W * 0.88f, L.rail + span * 0.34f };
     L.p[P_MID]   = (perch_t){ W * 0.21f, W * 0.62f, L.rail + span * 0.55f };
     L.p[P_LOW]   = (perch_t){ W * 0.56f, W * 0.88f, L.rail + span * 0.76f };
-    L.sw_px = W * 0.5f; L.sw_py = L.apex + (L.rail - L.apex) * 0.45f; L.sw_len = (L.rail - L.sw_py) + span * 0.06f; L.sw_half = W * 0.075f;
+    L.sw_px = W * (SW_LO + (SW_HI - SW_LO) * g_swing_u); L.sw_py = L.apex + (L.rail - L.apex) * 0.45f; L.sw_len = (L.rail - L.sw_py) + span * 0.06f; L.sw_half = W * 0.075f;
     L.seed_x0 = L.cl + 1; L.seed_x1 = L.p[P_MID].x0 - 2 * L.k; L.seed_y = L.p[P_MID].y - 7 * L.k;
     L.water_x0 = W * 0.64f; L.water_x1 = W * 0.80f;
     L.mirror_x = W * 0.82f; L.mirror_y = L.p[P_RIGHT].y - 22 * L.k;
@@ -652,6 +658,7 @@ static const struct { const char *tank, *cage; } WORDS[] = {
     { "SWIM", "FLY" }, { "SWIMS", "FLIES" }, { "SWIMMING", "FLYING" }, { "SWAM", "FLEW" }, { "SWIMMER", "FLIER" },
     { "PELLET", "SEED" }, { "PELLETS", "SEEDS" }, { "GLASS", "CAGE" }, { "AQUARIUM", "AVIARY" },
     { "FIN", "WING" }, { "FINS", "WINGS" },
+    { "BUBBLES", "SPLASH" },                   /* (the bubbles' badge: FIRST SPLASH, at the water dish or the bath) */
 };
 static bool is_letter(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
 static bool word_is(const char *a, const char *b, size_t len) {      /* the word at a (len letters) is b, any case */
@@ -779,24 +786,37 @@ float cage_water_level(void) { return C.water; }
 int   cage_droppings(void) { return C.n; }
 void  cage_seed_spot(float *x, float *y) { layout(); *x = (L.seed_x0 + L.seed_x1) * 0.5f; *y = L.seed_y + 4 * L.k; }
 void  cage_water_spot(float *x, float *y) { layout(); *x = (L.water_x0 + L.water_x1) * 0.5f; *y = L.floor_y - 3 * L.k; }
+void  cage_set_swing_x(float x) {
+    layout();
+    const float u = (x / TANK_W - SW_LO) / (SW_HI - SW_LO);
+    g_swing_u = u < 0 ? 0 : u > 1 ? 1 : u;
+    L.sw_px = TANK_W * (SW_LO + (SW_HI - SW_LO) * g_swing_u);
+}
+void  cage_swing_box(float *x0, float *y0, float *x1, float *y1) {
+    layout(); float sx, sy; swing_bar(&sx, &sy);
+    *x0 = L.sw_px - L.sw_half; *x1 = L.sw_px + L.sw_half; *y0 = dome_y(L.sw_px); *y1 = sy + 3 * L.k;
+}
 
-typedef struct { uint32_t magic; float seed, water; int32_t n; uint16_t x[DROP_MAX]; uint8_t kind[DROP_MAX]; } cage_save_t;
+typedef struct { uint32_t magic; float seed, water; int32_t n; uint16_t x[DROP_MAX]; uint8_t kind[DROP_MAX]; } cage_save1_t;
+typedef struct { cage_save1_t c; float swing; } cage_save_t;      /* (+ where the swing hangs: a state without it hangs it in the middle) */
 #define CAGE_MAGIC 0x31474350u   /* "PCG1" */
 int  cage_state_size(void) { return (int)sizeof(cage_save_t); }
 void cage_state_get(void *buf) {
     layout();
     cage_save_t S; memset(&S, 0, sizeof S);
-    S.magic = CAGE_MAGIC; S.seed = C.seed; S.water = C.water; S.n = C.n;
-    for (int i = 0; i < C.n; i++) { const float u = (C.dx[i] - L.cl) / (L.cr - L.cl); S.x[i] = (uint16_t)(65535 * (u < 0 ? 0 : u > 1 ? 1 : u)); S.kind[i] = C.kind[i]; }
+    S.c.magic = CAGE_MAGIC; S.c.seed = C.seed; S.c.water = C.water; S.c.n = C.n; S.swing = g_swing_u;
+    for (int i = 0; i < C.n; i++) { const float u = (C.dx[i] - L.cl) / (L.cr - L.cl); S.c.x[i] = (uint16_t)(65535 * (u < 0 ? 0 : u > 1 ? 1 : u)); S.c.kind[i] = C.kind[i]; }
     memcpy(buf, &S, sizeof S);
 }
 bool cage_state_set(const void *buf, int n) {
-    if (n != (int)sizeof(cage_save_t)) return false;
-    cage_save_t S; memcpy(&S, buf, sizeof S);
-    if (S.magic != CAGE_MAGIC || S.n < 0 || S.n > DROP_MAX || !(S.seed >= 0 && S.seed <= 1) || !(S.water >= 0 && S.water <= 1)) return false;
+    if (n != (int)sizeof(cage_save_t) && n != (int)sizeof(cage_save1_t)) return false;
+    cage_save_t S; memset(&S, 0, sizeof S); S.swing = 0.5f; memcpy(&S, buf, (size_t)n);
+    if (S.c.magic != CAGE_MAGIC || S.c.n < 0 || S.c.n > DROP_MAX || !(S.c.seed >= 0 && S.c.seed <= 1) || !(S.c.water >= 0 && S.c.water <= 1) ||
+        !(S.swing >= 0 && S.swing <= 1)) return false;
     layout();
-    C.seed = S.seed; C.water = S.water; C.n = S.n; C.from_you = 0;
-    for (int i = 0; i < C.n; i++) { C.dx[i] = L.cl + (L.cr - L.cl) * S.x[i] / 65535.0f; C.kind[i] = S.kind[i] % 3; }
+    C.seed = S.c.seed; C.water = S.c.water; C.n = S.c.n; C.from_you = 0;
+    for (int i = 0; i < C.n; i++) { C.dx[i] = L.cl + (L.cr - L.cl) * S.c.x[i] / 65535.0f; C.kind[i] = S.c.kind[i] % 3; }
+    cage_set_swing_x(TANK_W * (SW_LO + (SW_HI - SW_LO) * S.swing));
     return true;
 }
 
@@ -1120,6 +1140,7 @@ static void draw_fixtures(const tank_t *t) {
         line(L.sw_px, L.sw_py, sx - L.sw_half * c, sy + L.sw_half * s, 1.0f * k, 0x7a6a50);
         line(L.sw_px, L.sw_py, sx + L.sw_half * c, sy - L.sw_half * s, 1.0f * k, 0x7a6a50);
         line(sx - L.sw_half * c, sy + L.sw_half * s, sx + L.sw_half * c, sy - L.sw_half * s, 3.2f * k, 0x8a5a2b);
+        line(L.sw_px, dome_y(L.sw_px), L.sw_px, L.sw_py, 1.0f * k, BRASS_D);    /* its wire from the dome */
         ellipse(L.sw_px, L.sw_py, 2 * k, 2 * k, BRASS);
         (void)ax; (void)bx;
     }
@@ -1409,4 +1430,6 @@ void cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x,
 int cage_state_size(void) { return 1; }
 void cage_state_get(void *buf) { (void)buf; }
 bool cage_state_set(const void *buf, int n) { (void)buf; (void)n; return false; }
+void cage_set_swing_x(float x) { (void)x; }
+void cage_swing_box(float *x0, float *y0, float *x1, float *y1) { *x0 = *y0 = *x1 = *y1 = 0; }
 #endif

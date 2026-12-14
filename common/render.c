@@ -4,6 +4,9 @@
  * into a bare RGB565 buffer; night dims the palette. */
 #include "render.h"
 #include "cage.h"         /* pocket-cage: THE BIRD CAGE */
+#ifdef PT_CAGE
+#include "cage_icons.h"   /* (the cage's own badge pictures) */
+#endif
 #ifdef TANK_P4                                    /* THE BIG SCREENS' PAGES (render_big.c, included at this file's end): the keeper page's own
                                                      public names are that file's there; the small page keeps them as <name>_small */
 void render_milestones_small(const tank_t *t, uint16_t *fb, int stride);
@@ -13737,6 +13740,13 @@ static const badge_t FISH_BADGES[6] = {
     { MS_FIRST_GRASS, &icon_ms_first_seagrass },      { MS_FIRST_BUBBLES, &icon_ms_first_bubbles },   /* (the third was "first reef" until 0.3.0) */
     { MS_FIRST_FOLLOW, &icon_ms_first_follow },       { MS_FIRST_DART, &icon_ms_first_dart },
 };
+/* a bird's badge picture: the tank's, but the bubbles' is a splash at the water dish in the cage (pocket-cage) */
+static const icon_t *fish_badge_icon(int k) {
+#ifdef PT_CAGE
+    if (cage_on() && FISH_BADGES[k].bit == MS_FIRST_BUBBLES) return &cage_icon_ms_first_splash;
+#endif
+    return FISH_BADGES[k].icon;
+}
 #define TANK_BADGE_N 12                         /* (11 lost the crab's badge off the row: 0.4's FIRST_MUTATION met 0.3.9's CRAB_FIND at the merge) */
 static const badge_t TANK_BADGES[TANK_BADGE_N] = {
     { TMS_FIRST_FEEDING, &icon_ms_first_feeding },    { TMS_FIRST_TRIM, &icon_ms_first_trimming },
@@ -15114,7 +15124,7 @@ void render_milestones(const tank_t *t, uint16_t *fb, int stride) {
         }
         for (int k = 0; k < 6; k++) {
             uint32_t bit = FISH_BADGES[k].bit;
-            badge(&c, MSP_BADGE_X0 + k * MSP_BADGE_DX, top + MSP_ROW_BADGE, FISH_BADGES[k].icon,
+            badge(&c, MSP_BADGE_X0 + k * MSP_BADGE_DX, top + MSP_ROW_BADGE, fish_badge_icon(k),
                   (f->ms_bits & bit) != 0, (f->ms_seen & bit) == 0);
         }
     }
@@ -15603,7 +15613,7 @@ static int ms_open(const tank_t *t, int row, bool tank_row, bool fry_row, int k,
             uint32_t bit = FISH_BADGES[k].bit; bool on = (f->ms_bits & bit) != 0;
             snprintf(g_ms_title, sizeof g_ms_title, "%s", on ? f->name : "NOT YET");
             snprintf(g_ms_caption, sizeof g_ms_caption, "%s", MS_NAMES[bit_index(bit)]);
-            g_ms_lit = on; g_ms_icon = FISH_BADGES[k].icon; g_ms_fish = -1;
+            g_ms_lit = on; g_ms_icon = fish_badge_icon(k); g_ms_fish = -1;
         }
     }
     return MS_TAP_KEPT;
@@ -16012,7 +16022,7 @@ void render_notice(const tank_t *t, uint16_t *fb, int stride, int kind, int fish
             render_fish_preview(fb, stride, X + W / 2, Y + 48, n->size * 1.6f, n->color, n->fin, n->accent, n, FISH_ROOM_CARD, t->clock);
         }
     } else {                                                  /* NOTICE_MILESTONE */
-        for (int k = 0; k < 6; k++) if (FISH_BADGES[k].bit == bit) ic = FISH_BADGES[k].icon;
+        for (int k = 0; k < 6; k++) if (FISH_BADGES[k].bit == bit) ic = fish_badge_icon(k);
         int bi = 0; while (bi < 31 && !(bit & (1u << bi))) bi++;
         if (f) snprintf(title, sizeof title, "%s", f->name);
         snprintf(caption, sizeof caption, "%s", bi < MS_FISH_COUNT ? MS_NAMES[bi] : "");

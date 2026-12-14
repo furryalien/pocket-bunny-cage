@@ -26,11 +26,36 @@ public class PocketTankActivity extends SDLActivity {
         return new String[] { "SDL3", "main" };
     }
 
+    /* Android 10 and older: the app is fullscreen from the start. SDL's own switch
+     * (the sim's --fullscreen) comes once the game is drawing, and the surface grows
+     * under it as the bars go; on Android 7 (a Fire HD6) every frame after that grow
+     * was black. So here the bars go before the surface is made, and SDL's "not
+     * fullscreen" at start is read as fullscreen: the surface is made at its full
+     * size and never changes. (Android 11+ hides the bars in onCreate below.) */
+    private static final boolean EARLY_FULLSCREEN = Build.VERSION.SDK_INT < 30;
+
+    @SuppressWarnings("deprecation")
+    private void hideBarsOld() {
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+    }
+
+    @Override
+    protected boolean sendCommand(int command, Object data) {
+        if (EARLY_FULLSCREEN && command == COMMAND_CHANGE_WINDOW_STYLE) data = Integer.valueOf(1);
+        return super.sendCommand(command, data);
+    }
+
     /* Edge to edge: draw behind the bars and the cutout, bars hidden
      * (swipe to show them for a moment). */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (EARLY_FULLSCREEN) hideBarsOld();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams lp = getWindow().getAttributes();

@@ -7,6 +7,15 @@ Shop, Scissors, Help). `./gradlew assembleRelease -PptTank=1` builds the
 landscape fish tank described below. For an emulator add
 `-PptAbis=x86_64`.
 
+What the sim prints goes to logcat as well as its log file:
+`adb logcat -s pocket-cage` (the first lines name the renderer). If a device
+shows a black screen, `adb shell setprop debug.pocketcage.render software`
+(or `opengles2`) picks SDL's renderer at the next start; set it to `""` for
+SDL's own choice. On Android 10 and older the app hides the bars itself
+before its surface is made: SDL's switch to fullscreen, made later, left a
+Fire HD6 (Android 7.1) black. The launcher icon is made by
+`sh tools/make_cage_icon.sh`.
+
 The rest of this page is pocket-tank's, and holds for the tank build.
 
 # apktank: pocket-tank on Android
@@ -78,7 +87,7 @@ the same sim on SDL2 2.26 and NDK r23c, through an SDL3-on-SDL2 header.
 
 On the phone the app keeps everything in its private storage:
 `files/.cache/pocket-cage/` holds the saves, and `files/pocket-cage.log` holds
-what the sim prints.
+what the sim prints (logcat has it too: `adb logcat -s pocket-cage`).
 
 ## Build
 

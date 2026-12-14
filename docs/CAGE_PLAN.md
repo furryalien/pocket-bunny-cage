@@ -229,7 +229,14 @@ Done on `cage/phase-2` (2026-12-14):
   budgie, cockatiel, ringneck; lovebird, cockatoo, conure. No new gene and no
   save change. The pages name them.
 
-Not yet: the milestone badges' pictures are still fish; "fruit" isn't in the
+After phase 2, on the same branch: the Android app is fullscreen from the
+start on Android 10 and older (SDL's later switch left a Fire HD6 black), its
+log reaches logcat, and its launcher icon is a budgie (`tools/make_cage_icon.sh`).
+The setup's PLACE THE BUBBLES page is HANG THE SWING in the cage (the swing's
+place is kept in the cage's state), and the bubbles' badge is FIRST SPLASH with
+a water dish for its picture (`assets/cage_icons/`, `tools/gen_cage_icons.py`).
+
+Not yet: the other milestone badges' pictures are still fish; "fruit" isn't in the
 shop (no tank item maps to it); the wings page's drag still stretches "wings"
 (the fins' length) while its choices are the kind; the legacy Android app is
 still the tank.
