@@ -73,7 +73,11 @@ int main(int argc, char **argv)
     if (chdir(p) != 0) __android_log_print(ANDROID_LOG_ERROR, TAG, "chdir %s failed", p);
 
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");          /* a finger is the mouse, as in the sim */
+#ifdef PT_CAGE
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait PortraitUpsideDown");   /* pocket-cage: the tall cage stands up */
+#else
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");    /* Back opens the sim's menu (android_ui.inc), never quits it */
 
     __android_log_print(ANDROID_LOG_INFO, TAG, "starting the tank in %s", files);

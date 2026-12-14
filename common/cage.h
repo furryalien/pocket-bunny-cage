@@ -50,6 +50,11 @@ void  cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, fl
  * so a line's width is always the width of what is drawn. The text itself while the cage is off (the tank's tests) */
 const char *cage_words(const char *s);
 
+/* THE MILLET (the grass): the scissors' stroke across a spray (tank_touch_drag, before the drag's own bookkeeping); and
+ * spray m's x, top and length (tests) */
+void  cage_cut(tank_t *t, float x, float y);
+void  cage_millet_spot(const tank_t *t, int m, float *x, float *top, float *len);
+
 /* THE AUTO-KEEPER's cage (autokeep.c, the touch apps): the cup filled when nearly empty (not with AUTO FEED off), the
  * dish too, the floor cleaned once AK_CAGE_DIRTY droppings lie there. The keeper's own work it is not: no feeding, no
  * pay. Returns what it did: 1 the seed, 2 the water, 4 the floor */
@@ -58,6 +63,8 @@ const char *cage_words(const char *s);
 int   cage_autokeep(struct tank *t);
 /* THE COVER: a cloth over the cage while the light is out, drawn down and lifted over COVER_S */
 float cage_cover(void);                      /* 0 off .. 1 down */
+void  cage_cover_spot(float *x, float *y);
+void  cage_cover_toggle(tank_t *t);         /* the cover down or up, as its tap (a menu's COVER) */   /* the folded cover by day: tap it to cover the cage; tap the cover to lift it */
 
 /* the chores' state, kept beside the save (the sim: cage.dat). get fills buf (cage_state_size bytes); set takes it
  * back (false: not a cage state - left as it was) */

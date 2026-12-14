@@ -8,6 +8,8 @@
  *   - a hungry bird eats: the seed cup's seed is taken as a meal by tank.c (eaten counts go up, hunger down);
  *   - THE CHORES: seed is used, droppings gather; a tap fills the cup (a feeding) and the dish, a stroke along the floor
  *     cleans it, and the chores' state comes back from its bytes (and a damaged one does not);
+ *   - THE MILLET: the scissors cut a spray where they cross it (a trim), a bare finger does not;
+ *   - THE COVER BY HAND: a tap on the folded cloth covers the cage, a tap on the cover lifts it;
  *   - THE WORDS: the tank's said of a cage (FISH one BIRD or many BIRDS), and left alone with the cage off;
  *   - a frame is drawn (the wall, the cage, the birds), at day and at night.
  * CAGE_SHOT=<prefix>: <prefix>_<s>.ppm at a few moments, and <prefix>_night.ppm. A tank build has no cage: it passes
@@ -15,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "tank.h"
 #include "render.h"
 #include "advisor.h"
@@ -66,7 +69,7 @@ int selftest_cage(void) {
             { "%d OF %d FISH SO FAR", "%d OF %d BIRDS SO FAR" }, { "HOLD THE OTHER TANK'S ARROW", "HOLD THE OTHER CAGE'S ARROW" },
             { "Pocket Tank, a fish", "Pocket Cage, a bird" }, { "SELFISH FRYING TANKARD", "SELFISH FRYING TANKARD" },
             { "FISH ARE QUIET AT NIGHT", "BIRDS ARE QUIET AT NIGHT" }, { "A PELLET DROPS FOR A HUNGRY FISH", "A SEED DROPS FOR A HUNGRY BIRD" },
-            { "DOUBLE-TAP THE GLASS FOR THE LIGHT", "DOUBLE-TAP THE CAGE FOR THE LIGHT" }, { "", "" },
+            { "DOUBLE-TAP THE GLASS FOR THE LIGHT", "DOUBLE-TAP THE CAGE FOR THE LIGHT" }, { "TWO FRY HAVE MOVED IN", "TWO CHICKS HAVE MOVED IN" }, { "", "" },
         };
         for (unsigned i = 0; i < sizeof W / sizeof *W; i++)
             CCHECK(strcmp(cage_words(W[i][0]), W[i][1]) == 0, "the words: \"%s\" said \"%s\", not \"%s\"", W[i][0], cage_words(W[i][0]), W[i][1]);
@@ -133,6 +136,33 @@ int selftest_cage(void) {
     if (prefix) shot(prefix, "chores");
     {   int diff = 0; for (int i = 1; i < TANK_W * TANK_H; i++) diff += g_fb[i] != g_fb[0];
         CCHECK(diff > TANK_W * TANK_H / 4, "the frame is nearly one colour (%d px differ)", diff); }
+    {   /* THE MILLET: the scissors' sideways stroke across a spray cuts it at that height, a trim; a bare finger does not */
+        tank_veg_set(&T, 0, 0.6f);
+        float mx, mtop, mlen; cage_millet_spot(&T, 0, &mx, &mtop, &mlen);
+        const float cut_y = mtop + mlen * 0.5f; const int trims0 = T.trims;
+        T.drag_active = T.drag_has_prev = false; for (float x = mx - 30; x <= mx + 12; x += 3) tank_touch_drag(&T, x, cut_y);
+        T.drag_active = T.drag_has_prev = false;                                 /* (the finger lifted) */
+        CCHECK(T.veg_growth[0] > 0.59f, "a bare finger cut the millet to %.2f", T.veg_growth[0]);
+        tank_set_tool(&T, TOOL_SCISSORS);
+        for (float x = mx - 30; x <= mx + 12; x += 3) tank_touch_drag(&T, x, cut_y);
+        T.drag_active = T.drag_has_prev = false; tank_set_tool(&T, TOOL_HAND);
+        float mx2, mtop2, mlen2; cage_millet_spot(&T, 0, &mx2, &mtop2, &mlen2);
+        CCHECK(T.veg_growth[0] < 0.4f && fabsf(mtop2 + mlen2 - cut_y) < 4, "the scissors left the spray at %.2f (its tip %.0f, the cut at %.0f)",
+               T.veg_growth[0], mtop2 + mlen2, cut_y);
+        CCHECK(T.trims == trims0 + 1, "the cut counted %d trims", T.trims - trims0);
+        printf("selftest-cage: the millet: cut from 0.60 to %.2f\n", T.veg_growth[0]); }
+    {   /* THE COVER BY HAND: a tap on the folded cloth puts the light out; a tap on the cover brings it back */
+        float rx, ry; cage_cover_spot(&rx, &ry);
+        const bool was_dark = tank_light_off_kept(&T);
+        CCHECK(!was_dark, "the light is out before the cover's test");
+        tank_touch_tap(&T, rx, ry);
+        CCHECK(tank_light_off_kept(&T), "a tap on the folded cover left the light on");
+        for (int n = 0; n < 30 * 3; n++) { tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt); }
+        CCHECK(cage_cover() == 1 && T.night, "the cover is at %.2f (night %d) after its tap", cage_cover(), T.night);
+        float sx, sy; cage_seed_spot(&sx, &sy); tank_touch_tap(&T, sx, sy);
+        CCHECK(!tank_light_off_kept(&T), "a tap on the cover left it down");
+        for (int n = 0; n < 30 * 3; n++) { tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt); }
+        CCHECK(cage_cover() == 0 && !T.night, "the cover is at %.2f (night %d) after it was lifted", cage_cover(), T.night); }
     T.night = true;
     for (int n = 0; n < 15; n++) cage_tick(&T, dt);
     CCHECK(cage_cover() > 0 && cage_cover() < 1, "the cover is not on its way down half a second in (%.2f)", cage_cover());

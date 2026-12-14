@@ -38,11 +38,16 @@ android {
         targetSdk 35
         versionCode ptVerCode
         versionName ptVer
+        // the cage stands up; the tank lies down
+        manifestPlaceholders = [ptOrientation: project.hasProperty('ptTank') ? 'sensorLandscape' : 'sensorPortrait']
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_PLATFORM=android-21', '-DANDROID_STL=c++_static',
                         // -PptTankW=1600 for a 20:9 phone (720 tall; a multiple of 32)
-                        "-DPT_TANK_W=${project.findProperty('ptTankW') ?: '1472'}"
+                        "-DPT_TANK_W=${project.findProperty('ptTankW') ?: '1472'}",
+                        // pocket-cage: the tall cage by default (-PptCageH=656 fills a 16:10 tablet); -PptTank=1 the wide tank
+                        "-DPT_CAGE=${project.hasProperty('ptTank') ? 'OFF' : 'ON'}",
+                        "-DPT_CAGE_H=${project.findProperty('ptCageH') ?: '880'}"
                 // -PptAbis=x86_64 (comma-separated) for an emulator or Chromebook build
                 abiFilters(*((project.findProperty('ptAbis') ?: 'arm64-v8a,armeabi-v7a').split(',')))
             }

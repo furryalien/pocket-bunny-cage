@@ -3852,7 +3852,7 @@ void tank_touch_hold(tank_t *t, float x, float y) {
 
 void tank_touch_drag(tank_t *t, float x, float y) {
 #ifdef PT_CAGE
-    if (cage_on()) cage_wipe(t, x, y);             /* a stroke along the floor cleans it (cage.c) */
+    if (cage_on()) { cage_wipe(t, x, y); cage_cut(t, x, y); }   /* a stroke along the floor cleans it; the scissors cut the millet (cage.c) */
 #endif
     tank_handled(t);
     t->drag_active = true;
@@ -3874,6 +3874,9 @@ void tank_touch_drag(tank_t *t, float x, float y) {
                 t->slash_wall = (int8_t)veg_wall_frond(t, b, x, y, SLASH_START_PX);
         if (t->slash_wall) t->slash_armed = true;
         if (t->tool != TOOL_SCISSORS) { t->slash_armed = false; t->slash_wall = 0; }   /* only the scissors cut (0.4.2: no bare-finger slash - the LOCK sunset) */
+#ifdef PT_CAGE
+        if (cage_on()) { t->slash_armed = false; t->slash_wall = 0; }   /* the cage's millet is cut in cage_cut, not where the grass would stand */
+#endif
         t->slash_engaged = t->slash_cut = false; t->wipe_sounded = false;
         t->slash_x0 = x; t->slash_y0 = y; t->slash_h = t->slash_v = 0;
     }

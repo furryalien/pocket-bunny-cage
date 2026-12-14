@@ -1,6 +1,7 @@
 /* setup.c — first-run setup flow (see setup.h). */
 #include "collection.h"
 #include "setup.h"
+#include "cage.h"
 #include "sdgift.h"
 #include "tank_events.h"
 #include "render.h"
@@ -2453,7 +2454,20 @@ static void render_setup_in(const tank_t *t, uint16_t *fb, int stride, double cl
             "TWO TAPS FLIP THE LIGHT",
             "THEY CHOOSE. YOU CARE.",
         };
+#ifdef PT_CAGE
+        static const char *const cage_ls[] = {            /* pocket-cage: the cage's chores */
+            "TAP THE CUP AND THE DISH",
+            "HOLD A FINGER AND THEY VISIT",
+            "TAP A BIRD TO CHECK ON IT",
+            "SWEEP THE FLOOR CLEAN",
+            "SCISSORS TRIM THE MILLET",
+            "TAP THE CLOTH FOR THE NIGHT",
+            "THEY CHOOSE. YOU CARE.",
+        };
+        lines_c(fb, stride, SETUP_Y + 66, 24, C_CAPT, cage_on() ? cage_ls : ls, 7);
+#else
         lines_c(fb, stride, SETUP_Y + 66, 24, C_CAPT, ls, 7);
+#endif
         nav(fb, stride, false, "BEGIN", true);
         dots(fb, stride, SETUP_Y + SETUP_H - 8);
     }

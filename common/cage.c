@@ -94,6 +94,7 @@ typedef struct {
     bool     hop;
     int      act, goal;
     float    dwell, react, hop_in, peck_t, anim, flap;
+    bool  peck_millet;     /* clinging by a millet spray, pecking it */
 } bird_t;
 
 static bird_t B[N_FISH_SLOTS];
@@ -167,6 +168,23 @@ static void fly_to(bird_t *b, int w, float x, bool hop) {
     b->where = -1; b->act = ACT_SIT;
 }
 
+/* THE MILLET (the tank's grass): a spray for each of the tank's first three beds, clipped to the right bars, the left
+ * bars and the dome, hanging as long as its bed is tall (the bed grows as the grass did). The scissors cut a spray where
+ * a stroke crosses it; a bird clinging beside one pecks it shorter, and it feeds a little */
+#define MILLET_N        3
+#define MILLET_LEN0     0.04f      /* a spray's length at height 0, of TANK_H ... */
+#define MILLET_LEN1     0.30f      /* ... and what a bed's whole height adds */
+#define MILLET_PECK_S   0.004f     /* a bed's height a pecking bird takes a second */
+#define MILLET_FEED_S   0.06f      /* and the hunger it eases a second */
+static float dome_y(float x);
+static float millet_x(int m) { return m == 0 ? L.cr - 13 * L.k : m == 1 ? L.cl + 13 * L.k : L.cx + 0.2f * TANK_W; }
+static float millet_top(int m) { return m == 2 ? dome_y(millet_x(m)) + 3 * L.k : L.rail + 8 * L.k; }
+static float millet_len(const tank_t *t, int m) {
+    if (m >= tank_veg_beds(t)) return 0;
+    return (MILLET_LEN0 + MILLET_LEN1 * t->veg_growth[m]) * TANK_H;
+}
+static int millet_of_bars(int w) { return w == W_BARS_R ? 0 : w == W_BARS_L ? 1 : -1; }
+
 /* what the goal asks of a bird: a place and an x on it, and how it faces there */
 static void choose(const tank_t *t, int i) {
     bird_t *b = &B[i];
@@ -178,6 +196,8 @@ static void choose(const tank_t *t, int i) {
         for (int k = 0; k < MAX_FOOD; k++)
             if (t->food[k].alive && t->food[k].floor_s > 0) { float d = fabsf(t->food[k].x - b->x); if (d < bd) { bd = d; best = k; } }
         if (best >= 0) { w = W_FLOOR; x = t->food[best].x; }
+        else if (rnd() < 0.3f && (millet_len(t, 0) > 0.08f * TANK_H || millet_len(t, 1) > 0.08f * TANK_H))   /* the millet */
+            w = millet_len(t, 0) >= millet_len(t, 1) ? W_BARS_R : W_BARS_L;
         else { w = P_MID; x = L.p[P_MID].x0 + 8 * L.k; face = -1; }   /* at the seed cup */
         break; }
     case GOAL_VISIT_BUBBLES: w = W_FLOOR; x = L.water_x0 - 7 * L.k; face = 1; break;   /* the water dish */
@@ -202,7 +222,12 @@ static void choose(const tank_t *t, int i) {
         w = r < 0.14f ? W_BARS_L : r < 0.28f ? W_BARS_R : r < 0.42f ? W_FLOOR : (int)(rnd() * N_PERCH);
         break; }
     }
-    if (w == W_BARS_L || w == W_BARS_R) { fly_to(b, w, w == W_BARS_L ? L.cl + 4 * L.k : L.cr - 4 * L.k, false); b->face = w == W_BARS_L ? -1 : 1; }
+    if (w == W_BARS_L || w == W_BARS_R) {
+        fly_to(b, w, w == W_BARS_L ? L.cl + 4 * L.k : L.cr - 4 * L.k, false); b->face = w == W_BARS_L ? -1 : 1;
+        const int m = millet_of_bars(w); const float len = m >= 0 ? millet_len(t, m) : 0;
+        if (len > 0.06f * TANK_H && (f->goal.id == GOAL_SEEK_FOOD || rnd() < 0.5f))          /* beside the spray, its feet on the bars */
+            b->by = fminf(L.floor_y - 40 * L.k, millet_top(m) + 16 * L.k + rnd() * (len - 4 * L.k));
+    }
     else {
         const float sx = spot_on(t, i, w, x);
         if (w == W_SWING) { b->off = sx - L.sw_px; }
@@ -262,6 +287,7 @@ void cage_tick(tank_t *t, float dt) {
         if (g_sway > 0.5f) g_sway = 0.5f;
         if (g_sway < -0.5f) g_sway = -0.5f;
     }
+    memset(t->algae, 0, sizeof t->algae);              /* (a cage has no glass to film: its dirt is the droppings) */
     {   const float want = t->night ? 1.0f : 0.0f, step = dt / COVER_S;   /* the cover down with the light out, lifted with it on */
         g_cover = g_cover < want ? fminf(want, g_cover + step) : fmaxf(want, g_cover - step); }
     C.water -= dt / (3 * 24 * 3600.0f); if (C.water < 0) C.water = 0;   /* a full dish dries in three days untouched */
@@ -320,6 +346,16 @@ void cage_tick(tank_t *t, float dt) {
                 if (C.water > 0) { C.water -= WATER_PER_S * dt; if (C.water < 0) C.water = 0; }
                 else f->stress = fminf(10, f->stress + 0.05f * dt);
             }
+            {   const int m = millet_of_bars(b->where);                                 /* clinging by a spray: it pecks */
+                if (m >= 0 && !t->night && m < tank_veg_beds(t) && t->veg_growth[m] > VEG_NUB + 0.01f) {
+                    const float top = millet_top(m), len = millet_len(t, m);
+                    if (b->y > top && b->y < top + len + 10 * L.k) {
+                        tank_veg_set(t, m, fmaxf(VEG_NUB, t->veg_growth[m] - MILLET_PECK_S * dt));
+                        f->hunger = fmaxf(0, f->hunger - MILLET_FEED_S * dt);
+                        b->act = ACT_CLING; b->peck_millet = true;
+                    } else b->peck_millet = false;
+                } else b->peck_millet = false;
+            }
             if (b->where != W_FLOOR && !t->night && (g_drop_in[i] -= dt) <= 0) {   /* now and then, a dropping to the floor below */
                 g_drop_in[i] = rndr(50, 120);
                 drop_at(b->x - b->face * 4 * L.k);
@@ -332,10 +368,27 @@ void cage_tick(tank_t *t, float dt) {
 }
 
 static bool in_box(float x, float y, float x0, float y0, float x1, float y1) { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
+/* THE COVER BY HAND: a tap on the folded cloth on top of the cage draws it down (the light out); a tap on the cage
+ * while it is down lifts it (the light on). The light flipped as the double-tap flips it, so MANUAL, AUTO and the
+ * auto-keeper's switch all go on working */
+static void roll_box(float *x0, float *y0, float *x1, float *y1);
+static void flip_light(tank_t *t) {
+    const bool dark = tank_light_off_kept(t);
+    if (t->light_override) t->light_on = dark;                                 /* (the auto-keeper's switch has it) */
+    else if (!t->light_auto) { t->light_manual_off = !dark; if (!dark) t->light_tip_seen = true; }
+    else if (dark) t->idle_s = 0;                                              /* AUTO: lit as any touch lights it ... */
+    else { t->idle_s = (float)t->light_idle_s + 1; t->still_hush = STILL_HUSH_S; }   /* ... or dark at once, as its double-tap */
+}
 bool cage_tap(tank_t *t, float x, float y) {
     if (!g_on) return false;
     layout();
     const float k = L.k;
+    if (tank_light_off_kept(t)) {                                              /* covered (or on its way down): lift it */
+        if (g_cover > 0.5f && in_box(x, y, L.cl - 8 * k, L.apex - 12 * k, L.cr + 8 * k, L.floor_y)) { flip_light(t); tank_handled(t); return true; }
+    } else if (g_cover < 0.05f) {
+        float x0, y0, x1, y1; roll_box(&x0, &y0, &x1, &y1);
+        if (in_box(x, y, x0 - 8 * k, y0 - 8 * k, x1 + 8 * k, y1 + 8 * k)) { flip_light(t); tank_handled(t); return true; }
+    }
     if (in_box(x, y, L.seed_x0 - 4 * k, L.seed_y - 10 * k, L.seed_x1 + 4 * k, L.seed_y + 16 * k)) {   /* the seed cup: filled */
         C.seed = 1; C.from_you = FROM_YOU_PECKS;
         t->feed_open = true;                                                /* a feeding: a meal once somebody eats from it */
@@ -349,6 +402,29 @@ bool cage_tap(tank_t *t, float x, float y) {
     }
     return false;
 }
+/* THE SCISSORS: a mostly sideways stroke across a spray cuts it at the height it crosses (never under VEG_NUB); the
+ * first cut of a stroke is a trim, as a cut through the grass was */
+void cage_cut(tank_t *t, float x, float y) {
+    static bool cut_this_stroke;
+    if (!g_on) return;
+    layout();
+    if (!t->drag_has_prev) { cut_this_stroke = false; return; }
+    if (t->tool != TOOL_SCISSORS) return;
+    const float px = t->drag_px, py = t->drag_py;
+    if (fabsf(x - px) < fabsf(y - py) || fabsf(x - px) < 0.5f) return;                   /* only the sideways segments cut */
+    int cuts = 0;
+    for (int m = 0; m < MILLET_N && m < tank_veg_beds(t); m++) {
+        const float mx = millet_x(m), top = millet_top(m), len = millet_len(t, m);
+        if (fminf(px, x) > mx + 4 * L.k || fmaxf(px, x) < mx - 4 * L.k) continue;
+        const float u = (mx - px) / (x - px), yc = py + (y - py) * (u < 0 ? 0 : u > 1 ? 1 : u);
+        if (yc < top || yc > top + len) continue;
+        const float g = fmaxf(VEG_NUB, ((yc - top) / TANK_H - MILLET_LEN0) / MILLET_LEN1);
+        if (g < t->veg_growth[m] - 0.01f) { tank_veg_set(t, m, g); cuts++; }
+    }
+    if (cuts) { tank_handled(t); tank_emit(TEV_SNIP, -1); if (!cut_this_stroke) { cut_this_stroke = true; t->trims++; } }
+}
+void cage_millet_spot(const tank_t *t, int m, float *x, float *top, float *len) { layout(); *x = millet_x(m); *top = millet_top(m); *len = millet_len(t, m); }
+
 void cage_wipe(tank_t *t, float x, float y) {
     if (!g_on) return;
     layout();
@@ -374,7 +450,7 @@ static bool word_is(const char *a, const char *b, size_t len) {      /* the word
     for (size_t i = 0; i < len; i++) if ((a[i] & ~0x20) != b[i]) return false;
     return true;
 }
-/* is the FISH at [w, e) many? After ALL, TWO ... or a number (a %d too), or before ARE, WERE, GROW */
+/* is the FISH (or FRY) at [w, e) many? After ALL, TWO ... or a number (a %d too), or before ARE, WERE, GROW */
 static bool many_fish(const char *s, const char *w, const char *e) {
     const char *q = w; while (q > s && q[-1] == ' ') q--;
     if (q > s && ((q[-1] >= '0' && q[-1] <= '9') || (q[-1] == 'd' && q - 1 > s && q[-2] == '%'))) return true;
@@ -400,6 +476,7 @@ const char *cage_words(const char *s) {
         }
         if (!to) { if (n + len >= sizeof ring[0]) return s; memcpy(o + n, p, len); n += len; p += len; continue; }
         if (to == WORDS[0].cage && many_fish(s, p, p + len)) to = "BIRDS";      /* FISH is one or many; a bird is not */
+        if (to == WORDS[2].cage && many_fish(s, p, p + len)) to = "CHICKS";     /* nor is a chick (TWO FRY) */
         const bool lower = p[0] >= 'a', title = lower ? false : len > 1 && p[1] >= 'a';
         const size_t tl = strlen(to);
         if (n + tl >= sizeof ring[0]) return s;
@@ -419,6 +496,8 @@ int cage_autokeep(tank_t *t) {
     return did;
 }
 float cage_cover(void) { return g_cover; }
+void cage_cover_toggle(tank_t *t) { flip_light(t); tank_handled(t); }
+void cage_cover_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; roll_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
 float cage_seed_level(void) { return C.seed; }
 float cage_water_level(void) { return C.water; }
 int   cage_droppings(void) { return C.n; }
@@ -523,6 +602,51 @@ static const uint32_t BRASS = 0xc9a24a, BRASS_D = 0x8a6a2a, BRASS_L = 0xead39a;
 static float dome_y(float x) {                 /* the dome's outline above the rail */
     const float rx = (L.cr - L.cl) * 0.5f, u = (x - L.cx) / rx;
     return u * u >= 1 ? L.rail : L.rail - (L.rail - L.apex) * sqrtf(1 - u * u);
+}
+
+/* the folded cover by day: a roll of the cloth lying on the dome left of the ring */
+static void roll_box(float *x0, float *y0, float *x1, float *y1) {
+    const float k = L.k;
+    *x0 = L.cx - 58 * k; *x1 = L.cx - 16 * k;
+    *y1 = dome_y(*x1) + 1 * k; *y0 = *y1 - 10 * k;
+}
+static void draw_roll(void) {
+    if (g_cover >= 0.05f) return;
+    float x0, y0, x1, y1; roll_box(&x0, &y0, &x1, &y1);
+    const float k = L.k, r = (y1 - y0) * 0.5f;
+    const float ya = dome_y(x0 + r) - r + 0.5f * k, yb = dome_y(x1 - r) - r + 0.5f * k;   /* its middle line, resting on the dome */
+    line(x0 + r, ya + 1 * k, x1 - r, yb + 1 * k, 2 * r, 0x3a2048);                       /* its shadow side */
+    line(x0 + r, ya, x1 - r, yb, 2 * r - 1.5f * k, 0x6a3e7a);
+    line(x0 + r, ya - r * 0.35f, x1 - r, yb - r * 0.35f, r * 0.5f, 0x9a6aaa);           /* the light along its top */
+    for (int i = 1; i < 4; i++) {                                                      /* where it is folded */
+        const float u = i / 4.0f, fx = x0 + r + (x1 - x0 - 2 * r) * u, fy = ya + (yb - ya) * u;
+        line(fx - 1 * k, fy - r + 1 * k, fx + 1 * k, fy + r - 1 * k, 0.8f * k, 0x4a2a5a);
+    }
+    ellipse(x0 + r, ya, r, r, 0x5a3468); ellipse(x0 + r, ya, r * 0.45f, r * 0.45f, 0x3a2048);   /* its rolled end */
+    ellipse(x1 - r, yb, r * 0.95f, r * 0.95f, 0x7a4a8a);
+}
+
+static void draw_millet(const tank_t *t) {
+    const float k = L.k;
+    for (int m = 0; m < MILLET_N && m < tank_veg_beds(t); m++) {
+        const float x = millet_x(m), top = millet_top(m), len = millet_len(t, m);
+        const float sway = sinf((float)t->clock * 0.7f + m * 2.1f) * 1.2f * k * len / (0.2f * TANK_H);
+        rect(x - 3 * k, top - 3 * k, x + 3 * k, top + 1 * k, 0xb8b8b8);                     /* its clip */
+        rect(x - 3 * k, top - 3 * k, x + 3 * k, top - 2 * k, 0xe0e0e0);
+        line(x, top, x + sway * 0.3f, top + 10 * k, 1.4f * k, 0xa88a4a);                     /* the stem */
+        const float h0 = top + 7 * k, h1 = top + len;                                         /* the seed head */
+        if (h1 <= h0) continue;
+        for (float y = h0; y < h1; y += 1.5f * k) {
+            const float u = (y - h0) / (h1 - h0 + 1e-3f), w = (5.2f - 3.0f * u * u) * k;    /* plump, then a tapering tip */
+            const float cx = x + sway * u;
+            const int n = (int)((y - h0) / (1.5f * k));
+            const float j = ((n * 7) % 5 - 2) * 0.3f * k;                                     /* the seeds lie unevenly */
+            ellipse(cx - w * 0.6f + j, y, 1.7f * k, 1.3f * k, 0xb08838);
+            ellipse(cx + w * 0.6f - j, y + 0.7f * k, 1.7f * k, 1.3f * k, 0xc49640);
+            ellipse(cx - w * 0.2f, y + 0.3f * k, 1.6f * k, 1.2f * k, 0xd8b058);
+            ellipse(cx + w * 0.2f + j, y + 1.0f * k, 1.5f * k, 1.1f * k, 0xead078);
+        }
+    }
 }
 
 static void draw_cage_back(void) {
@@ -774,6 +898,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
     draw_wall();
     draw_cage_back();
     draw_fixtures(t);
+    draw_millet(t);
     draw_seed(t);
     for (int pass = 0; pass < 2; pass++)                  /* the sitting birds, then the flying ones over them */
         for (int i = 0; i < N_FISH_SLOTS; i++) {
@@ -786,6 +911,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
             draw_bird(f, b);
         }
     draw_cage_front();
+    draw_roll();
     draw_cover();
 }
 
@@ -802,11 +928,15 @@ const char *cage_words(const char *s) { return s; }
 void cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, float x, float y, float size, const fish_t *f, float room, double clock) { (void)fb; (void)stride; (void)ox; (void)oy; (void)w; (void)h; (void)x; (void)y; (void)size; (void)f; (void)room; (void)clock; }
 bool cage_tap(struct tank *t, float x, float y) { (void)t; (void)x; (void)y; return false; }
 void cage_wipe(struct tank *t, float x, float y) { (void)t; (void)x; (void)y; }
+void cage_cut(tank_t *t, float x, float y) { (void)t; (void)x; (void)y; }
+void cage_millet_spot(const tank_t *t, int m, float *x, float *top, float *len) { (void)t; (void)m; *x = *top = *len = 0; }
 float cage_seed_level(void) { return 0; }
 float cage_water_level(void) { return 0; }
 int cage_droppings(void) { return 0; }
 void cage_seed_spot(float *x, float *y) { *x = *y = 0; }
 void cage_water_spot(float *x, float *y) { *x = *y = 0; }
+void cage_cover_spot(float *x, float *y) { *x = *y = 0; }
+void cage_cover_toggle(tank_t *t) { (void)t; }
 int cage_state_size(void) { return 1; }
 void cage_state_get(void *buf) { (void)buf; }
 bool cage_state_set(const void *buf, int n) { (void)buf; (void)n; return false; }

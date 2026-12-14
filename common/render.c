@@ -15963,6 +15963,13 @@ void render_notice(const tank_t *t, uint16_t *fb, int stride, int kind, int fish
         snprintf(title, sizeof title, "LIGHTS OUT");
         snprintf(caption, sizeof caption, "YOU DOUBLE-TAPPED THE GLASS");
         caption2 = "DOUBLE-TAP TO TURN IT ON";
+#ifdef PT_CAGE
+        if (cage_on()) {                                      /* pocket-cage: the cover, by its cloth, a double-tap or the menu */
+            snprintf(title, sizeof title, "GOODNIGHT");
+            snprintf(caption, sizeof caption, "THE CAGE IS COVERED");
+            caption2 = "TAP THE COVER TO LIFT IT";
+        }
+#endif
         /* a crescent moon: a disc with a bite out of it */
         const int R = 20, PX = X + W / 2 - 3, PY = Y + 36;
         for (int dy = -R; dy <= R; dy++) for (int dx = -R; dx <= R; dx++) {

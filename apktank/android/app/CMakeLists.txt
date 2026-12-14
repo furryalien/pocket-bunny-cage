@@ -57,8 +57,18 @@ math(EXPR _pt_w_rem "${PT_TANK_W} % 32")
 if(NOT _pt_w_rem EQUAL 0)
     message(FATAL_ERROR "PT_TANK_W (${PT_TANK_W}) must be a multiple of 32")
 endif()
+# pocket-cage (the default): THE TALL CAGE - the watch's portrait world, 410 wide and PT_CAGE_H tall, the activity held
+# upright (build.gradle). 880 fills a 19.5:9 - 20:9 phone stood up (bars of a few px on a 2400 x 1080); 656 fills a 16:10 tablet.
+# -DPT_CAGE=OFF (gradle -PptTank=1): pocket-tank's wide home tank, as upstream.
+option(PT_CAGE "pocket-cage: the tall bird cage" ON)
+set(PT_CAGE_H 880 CACHE STRING "the cage's height in pixels (410 wide)")
+if(PT_CAGE)
+    set(_pt_world TANK_WATCH TANK_H=${PT_CAGE_H} PT_CAGE)
+else()
+    set(_pt_world TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W})
+endif()
 target_compile_definitions(main PRIVATE
-    TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W}
+    ${_pt_world}
     PT_SIM_SWITCHES
     SOUNDS_BIN="../assets/sounds/sounds.bin"
     PT_VERSION="${PT_GIT}")
