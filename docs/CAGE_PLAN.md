@@ -195,6 +195,45 @@ shrimp and crab, which still walk the cage's floor unseen.
 - breeding: a nest box, eggs, chicks inheriting from both parents
 - more species
 
+Done on `cage/phase-2` (2026-12-14):
+
+- **Android in portrait**: apktank builds the cage by default (`PT_CAGE`, the
+  tall world, 880 rows: a 20:9 phone fills its height; `-PptCageH=` another),
+  the activity and SDL locked to portrait. `-PptTank=1` builds the landscape
+  tank as before. The menu is the cage's: Seed, Water, Cover, Keeper, Shop,
+  Scissors, Help.
+- **the cover by hand**: a tap on the rolled cloth on the dome draws it down
+  (the light out); a tap on the covered cage lifts it. It flips the light as
+  the double tap does, so MANUAL, AUTO and the auto-keeper's times all work.
+  "LIGHTS OUT" says GOODNIGHT.
+- **the millet**: the tank's grass beds are four millet sprays (two on the
+  bars, two from the dome). Birds clinging by one peck it shorter and eat; the
+  scissors trim it (a sideways stroke).
+- **the shop**: the tank's items said of a cage (millet spray, cuttlebone,
+  ladder, rope perch, bird bath, hand perch, rattle ball; the sea things
+  hidden) and eleven wall colours for the backgrounds. Birds bathe (calmer),
+  shove the ball, nibble the cuttlebone.
+- **birdsong**: `tools/make_birdsong.py` makes the cage's sounds from numbers:
+  song (a canary's roll, a budgie's warble, a lovebird's chatter), flap, bell,
+  splash, and the tank's cues said of a cage (seed into the cup, the cover
+  drawn, the floor swept, a peck, an alarm, a dawn chorus, a chick). A
+  content bird sings more often, its beak moving.
+- **hand-taming**: a finger held still in the cage is a perch for up to two
+  birds that trust the keeper 6 or more; it lifts, they fly off.
+- **breeding**: a nest box on the right bars. The courting pair sits together;
+  the spawning sends one into the box and one onto its roof; two eggs; the
+  chick (both parents' genes) hatches in the box and fledges after 75 s. The
+  cage's nursery is the nest box, so a trimmed millet doesn't stop breeding.
+- **nine species**: the body gene is the family (finch, parakeet, parrot) and
+  the fins gene the kind (plain, crested, painted): canary, gloster, gouldian;
+  budgie, cockatiel, ringneck; lovebird, cockatoo, conure. No new gene and no
+  save change. The pages name them.
+
+Not yet: the milestone badges' pictures are still fish; "fruit" isn't in the
+shop (no tank item maps to it); the wings page's drag still stretches "wings"
+(the fins' length) while its choices are the kind; the legacy Android app is
+still the tank.
+
 ### Phase 3: the ESP32 boards and the neighbours
 
 - the firmware's boards in portrait where their glass allows
@@ -212,10 +251,11 @@ export, and `eval.py` against the teacher, following
 
 ## Still open
 
-- Which species, beyond the first two, and their colour mutations
+- Colour mutations per species (the nine take the fish's inherited colours)
 - Who draws the art (by hand, generated, or both) and at what pixel scale
 - The currency (sand dollars → seeds? feathers?)
-- The sound bank's source (upstream generated its cues; see
-  `assets/sounds/elevenlabs_prompts.tsv`)
+- The sound bank: synthesized for now (`tools/make_birdsong.py`); recordings
+  or generated clips could replace any cue (`assets/sounds/<cue>.wav`, then
+  `tools/make_sounds.py build`)
 - Whether pocket-cage saves should ever be loadable from a pocket-tank save
   (probably not: a new save format version)

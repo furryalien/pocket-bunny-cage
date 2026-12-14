@@ -1,4 +1,15 @@
-﻿# apktank: pocket-tank on Android
+﻿# apktank: pocket-cage on Android
+
+**pocket-cage** builds the bird cage by default: the tall world (410 wide,
+880 rows, so a 20:9 phone fills its height; `-PptCageH=720` or another height
+for other screens), portrait, with the cage's menu (Seed, Water, Cover, Keeper,
+Shop, Scissors, Help). `./gradlew assembleRelease -PptTank=1` builds the
+landscape fish tank described below. For an emulator add
+`-PptAbis=x86_64`.
+
+The rest of this page is pocket-tank's, and holds for the tank build.
+
+# apktank: pocket-tank on Android
 
 The PC simulator (`sim/`) built as an Android app, the same way
 [esp32flight's apkflight](https://github.com/theqkash/esp32flight/tree/main/apkflight)
