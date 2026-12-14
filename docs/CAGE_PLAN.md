@@ -161,9 +161,26 @@ Done on `cage/phase-1` (2026-12-13):
   Kept in `cage.dat` beside the save.
 - `--selftest-cage`; `CAGE_SHOT=<prefix>` writes pictures.
 
-Still to do in phase 1: the words and pictures that say fish (setup, cards,
-keeper page, shop), the auto-keeper's cage chores (fill, clean), the cover at
-night, and a W3-810 launcher for the cage.
+Then, finishing phase 1:
+
+- THE COVER: a plum cloth comes down over the cage when the light goes out and
+  lifts when it comes on.
+- the auto-keeper (the touch apps): fills the cup and the dish when they run
+  low (the cup not with AUTO FEED off) and cleans a floor with 20 droppings;
+  no pellets from the top in the cage.
+- birds in the pictures: the keeper's rows, the cards, the notices, the setup's
+  body and colour pages draw the bird (`cage_draw_still`, from `draw_still`).
+- THE WORDS: every line the font draws or measures goes through
+  `cage_words`: FISH a BIRD (or BIRDS, after ALL, TWO, a number, before ARE),
+  FRY a CHICK, TANK the CAGE, SWIM FLY, PELLET SEED, GLASS the CAGE, FIN WING.
+  Measured as drawn, so centred lines stay centred. The setup dims the cage
+  behind it (its light words were made for dark water).
+- `w3tank/install-cage.sh`: `/opt/pocket-cage` and a Pocket Cage menu entry,
+  beside any pocket-tank.
+
+Left for later phases: the shop's goods (still the tank's plants and castles:
+phase 2), words the swap does not reach (water themes, grass), and the snail,
+shrimp and crab, which still walk the cage's floor unseen.
 
 ### Phase 2: Android, the night, the shop, the song
 

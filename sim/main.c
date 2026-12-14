@@ -26695,6 +26695,7 @@ int main(int argc, char **argv) {
             return clip(argv[a + 1], a + 2 < argc ? atoi(argv[a + 2]) : 6);
         if (strcmp(argv[a], "--snapshot") == 0 && a + 1 < argc) {
             if (!getenv("POCKET_TANK_SAVE")) setenv("POCKET_TANK_SAVE", "/tmp/pocket-tank-snapshot.sav", 1);   /* the pictures never write the sim's own tank (2026-10-06) */
+            if (getenv("PT_CAGE_ON")) cage_set_on(true);   /* pocket-cage: the pictures with the cage's birds (the tests draw the tank) */
             return snapshot(argv[a + 1], a + 2 < argc ? atoi(argv[a + 2]) : 20); }
         if (strcmp(argv[a], "--selftest") == 0) return selftest();
         if (strcmp(argv[a], "--bench") == 0) return bench();

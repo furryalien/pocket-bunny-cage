@@ -4,6 +4,7 @@
  * cage stands in the pocket rectangle, the watch's portrait glass and a tall
  * tablet world. K is the drawing scale: 1 on the watch's 410 px width. */
 #include "cage.h"
+#include "setup.h"
 #ifdef PT_CAGE
 
 #include <math.h>
@@ -104,6 +105,8 @@ static bird_t B[N_FISH_SLOTS];
 #define FROM_YOU_PECKS 4                     /* a refill is a feeding: its first pecks are meals from you (a tap's pellets, three or four) */
 static struct { float seed, water; int n; float dx[DROP_MAX]; uint8_t kind[DROP_MAX]; int from_you; } C = { 1, 1, 0, {0}, {0}, 0 };
 static float g_drop_in[N_FISH_SLOTS];
+static float g_cover;                         /* THE COVER: 0 off .. 1 down */
+#define COVER_S 1.2f
 static float rnd(void);
 
 static void drop_at(float x) {
@@ -259,6 +262,8 @@ void cage_tick(tank_t *t, float dt) {
         if (g_sway > 0.5f) g_sway = 0.5f;
         if (g_sway < -0.5f) g_sway = -0.5f;
     }
+    {   const float want = t->night ? 1.0f : 0.0f, step = dt / COVER_S;   /* the cover down with the light out, lifted with it on */
+        g_cover = g_cover < want ? fminf(want, g_cover + step) : fmaxf(want, g_cover - step); }
     C.water -= dt / (3 * 24 * 3600.0f); if (C.water < 0) C.water = 0;   /* a full dish dries in three days untouched */
     if (C.n > 30)                                                       /* a dirty floor: the birds a touch uneasy */
         for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(t, i)) t->fish[i].stress = fminf(10, t->fish[i].stress + 0.002f * dt * (C.n - 30) / 30.0f);
@@ -356,6 +361,64 @@ void cage_wipe(tank_t *t, float x, float y) {
     }
     if (gone) tank_handled(t);
 }
+/* THE WORDS */
+static const struct { const char *tank, *cage; } WORDS[] = {
+    { "FISH", "BIRD" }, { "FISHES", "BIRDS" }, { "FRY", "CHICK" }, { "TANK", "CAGE" }, { "TANKS", "CAGES" },
+    { "SWIM", "FLY" }, { "SWIMS", "FLIES" }, { "SWIMMING", "FLYING" }, { "SWAM", "FLEW" }, { "SWIMMER", "FLIER" },
+    { "PELLET", "SEED" }, { "PELLETS", "SEEDS" }, { "GLASS", "CAGE" }, { "AQUARIUM", "AVIARY" },
+    { "FIN", "WING" }, { "FINS", "WINGS" },
+};
+static bool is_letter(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
+static bool word_is(const char *a, const char *b, size_t len) {      /* the word at a (len letters) is b, any case */
+    if (strlen(b) != len) return false;
+    for (size_t i = 0; i < len; i++) if ((a[i] & ~0x20) != b[i]) return false;
+    return true;
+}
+/* is the FISH at [w, e) many? After ALL, TWO ... or a number (a %d too), or before ARE, WERE, GROW */
+static bool many_fish(const char *s, const char *w, const char *e) {
+    const char *q = w; while (q > s && q[-1] == ' ') q--;
+    if (q > s && ((q[-1] >= '0' && q[-1] <= '9') || (q[-1] == 'd' && q - 1 > s && q[-2] == '%'))) return true;
+    const char *b = q; while (b > s && is_letter(b[-1])) b--;
+    static const char *const BEFORE[] = { "ALL", "TWO", "THREE", "FOUR", "FIVE", "SIX", "MANY", "MORE", "OTHER", "BOTH", "SOME", "FEW" };
+    for (unsigned i = 0; i < sizeof BEFORE / sizeof *BEFORE; i++) if (word_is(b, BEFORE[i], (size_t)(q - b))) return true;
+    while (*e == ' ') e++;
+    size_t l = 0; while (is_letter(e[l])) l++;
+    return word_is(e, "ARE", l) || word_is(e, "WERE", l) || word_is(e, "GROW", l);
+}
+const char *cage_words(const char *s) {
+    if (!g_on || !s) return s;
+    static char ring[8][256]; static unsigned turn;
+    char *o = ring[turn++ & 7]; size_t n = 0; bool changed = false;
+    for (const char *p = s; *p; ) {
+        if (!is_letter(*p) || (p > s && is_letter(p[-1]))) { if (n + 1 >= sizeof ring[0]) return s; o[n++] = *p++; continue; }
+        size_t len = 0; while (is_letter(p[len])) len++;
+        const char *to = NULL;
+        for (unsigned w = 0; w < sizeof WORDS / sizeof *WORDS && !to; w++) {
+            if (strlen(WORDS[w].tank) != len) continue;
+            size_t i = 0; while (i < len && (p[i] & ~0x20) == WORDS[w].tank[i]) i++;
+            if (i == len) to = WORDS[w].cage;
+        }
+        if (!to) { if (n + len >= sizeof ring[0]) return s; memcpy(o + n, p, len); n += len; p += len; continue; }
+        if (to == WORDS[0].cage && many_fish(s, p, p + len)) to = "BIRDS";      /* FISH is one or many; a bird is not */
+        const bool lower = p[0] >= 'a', title = lower ? false : len > 1 && p[1] >= 'a';
+        const size_t tl = strlen(to);
+        if (n + tl >= sizeof ring[0]) return s;
+        for (size_t i = 0; i < tl; i++) o[n + i] = (char)(lower || (title && i) ? to[i] | 0x20 : to[i]);
+        n += tl; p += len; changed = true;
+    }
+    o[n] = 0;
+    return changed ? o : s;
+}
+
+int cage_autokeep(tank_t *t) {
+    if (!g_on) return 0;
+    int did = 0;
+    if (!t->autofeed_off && C.seed < AK_CAGE_LOW) { C.seed = 1; did |= 1; }   /* (no from_you: the tank's own seed) */
+    if (C.water < AK_CAGE_LOW) { C.water = 1; did |= 2; }
+    if (C.n >= AK_CAGE_DIRTY) { C.n = 0; did |= 4; }
+    return did;
+}
+float cage_cover(void) { return g_cover; }
 float cage_seed_level(void) { return C.seed; }
 float cage_water_level(void) { return C.water; }
 int   cage_droppings(void) { return C.n; }
@@ -385,6 +448,7 @@ bool cage_state_set(const void *buf, int n) {
 /* ---- drawing ------------------------------------------------------------------- */
 
 static uint16_t *g_fb; static int g_stride; static float g_dim;
+static int g_ox, g_oy, g_w = TANK_W, g_h = TANK_H;   /* the target: frame pixel (x, y) is g_fb[(y - g_oy) * g_stride + x - g_ox], inside g_w x g_h */
 
 static uint32_t mix(uint32_t a, uint32_t b, float t) {
     const int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255, br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
@@ -398,9 +462,10 @@ static uint16_t pk(uint32_t c) {
     return FB_SWAP16((uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)));
 }
 static void hspan(int x0, int x1, int y, uint16_t c) {
-    if (y < 0 || y >= TANK_H) return;
+    x0 -= g_ox; x1 -= g_ox; y -= g_oy;
+    if (y < 0 || y >= g_h) return;
     if (x0 < 0) x0 = 0;
-    if (x1 > TANK_W - 1) x1 = TANK_W - 1;
+    if (x1 > g_w - 1) x1 = g_w - 1;
     uint16_t *row = g_fb + (size_t)y * g_stride;
     for (int x = x0; x <= x1; x++) row[x] = c;
 }
@@ -554,6 +619,32 @@ static void draw_fixtures(const tank_t *t) {
     }
 }
 
+/* THE COVER: a plum cloth over the dome and down the sides, folds in it, a fringed hem; drawn down from the top */
+static void draw_cover(void) {
+    if (g_cover <= 0) return;
+    const float k = L.k, e = g_cover * g_cover * (3 - 2 * g_cover);
+    const float x0 = L.cl - 7 * k, x1 = L.cr + 7 * k, bottom = L.floor_y - 2 * k;
+    const float top_min = L.apex - 9 * k, reach = top_min + (bottom - top_min) * e;   /* how far down it has come */
+    const float rx = (x1 - x0) * 0.5f;
+    for (int x = (int)x0; x <= (int)x1; x++) {
+        const float u = (x + 0.5f - L.cx) / rx;
+        const float top = (u * u >= 1 ? L.rail : L.rail - (L.rail - L.apex) * sqrtf(1 - u * u)) - 8 * k;
+        const float hem = reach + sinf(x * 0.21f / k) * 1.5f * k;              /* the hem hangs in soft waves */
+        if (hem <= top) continue;
+        const float fold = 0.5f + 0.5f * sinf((x - x0) * 0.16f / k);            /* folds: light and shade across the cloth */
+        const uint32_t c = mix(0x4a2a5a, 0x7a4a8a, fold * 0.8f + 0.2f * (1 - fabsf(u)));
+        const uint16_t p = pk(c), ph = pk(0x9a6aaa), pd = pk(0x2a1a3a);
+        for (int y = (int)top; y < (int)hem && y < TANK_H; y++) {
+            if (y < 0) continue;
+            const bool edge = y < top + 1.5f * k;
+            g_fb[(size_t)y * g_stride + x] = edge ? ph : p;
+        }
+        for (int y = (int)hem; y < (int)(hem + 2.5f * k) && y < TANK_H; y++) if (y >= 0) g_fb[(size_t)y * g_stride + x] = pd;   /* the hem */
+        if (((int)((x - x0) / (4 * k)) & 1) && hem + 4.5f * k < TANK_H)                                                       /* its fringe */
+            for (int y = (int)(hem + 2.5f * k); y < (int)(hem + 4.5f * k); y++) if (y >= 0) g_fb[(size_t)y * g_stride + x] = pd;
+    }
+}
+
 static void draw_cage_front(void) {
     const float k = L.k;
     rect(L.cl - 5 * k, L.floor_y + 1 * k, L.cr + 5 * k, L.floor_y + 6 * k, 0x5a7a9a);   /* the tray's front */
@@ -574,8 +665,9 @@ static void b_ell(const bf_t *F, float x, float y, float rx, float ry, uint32_t 
 static void b_tri(const bf_t *F, float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) { tri(BX(x0), BY(y0), BX(x1), BY(y1), BX(x2), BY(y2), c); }
 static void b_line(const bf_t *F, float x0, float y0, float x1, float y1, float w, uint32_t c) { line(BX(x0), BY(y0), BX(x1), BY(y1), w * F->s, c); }
 
-static void draw_bird(const fish_t *f, const bird_t *b) {
-    const float s = bird_scale(f);
+static void draw_bird_s(const fish_t *f, const bird_t *b, float s);
+static void draw_bird(const fish_t *f, const bird_t *b) { draw_bird_s(f, b, bird_scale(f)); }
+static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
     const int sp = f->shape % SHAPE_N;
     const uint32_t body = f->color ? f->color & 0xffffff : 0xe8c838;
     const uint32_t wing = f->fin ? shade(f->fin & 0xffffff, 0.8f) : shade(body, 0.65f);
@@ -657,10 +749,28 @@ static void draw_seed(const tank_t *t) {
     }
 }
 
+/* A BIRD AS A PICTURE (render.c's draw_still: the cards, the keeper's rows, the setup's and family pages): side on,
+ * facing right, on a short perch, about the size the fish's picture was, inside `room` grown classic fishes' length */
+void cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, float x, float y, float size, const fish_t *f, float room, double clock) {
+    layout();
+    g_fb = fb; g_stride = stride; g_ox = ox; g_oy = oy; g_w = w; g_h = h; g_dim = 1;
+    const int sp = f->shape % SHAPE_N;
+    const float tail = (sp == SHAPE_SLENDER ? 1.5f : sp == SHAPE_BULBOUS ? 0.65f : 0.95f) * (0.85f + 0.1f * (f->fins % 4));
+    float s = size * 1.25f * (f->stage == STAGE_FRY ? 0.7f : f->stage == STAGE_JUV ? 0.85f : 1.0f);
+    const float wide = 18 + 9 * tail;                                  /* its width at s = 1, the tail's tip to the beak's */
+    if (room > 0 && wide * s > room * 30 * size) s = room * 30 * size / wide;   /* room: times a grown classic fish's length (~30 a size) */
+    bird_t b; memset(&b, 0, sizeof b);
+    b.x = x + (9 * tail - 9) * 0.5f * s; b.y = y + 10 * s;             /* the feet, so the whole bird sits round (x, y) */
+    b.where = P_TOP; b.act = ACT_SIT; b.face = 1; b.anim = (float)fmod(clock, 1000.0);
+    rect(b.x - 9 * s, b.y, b.x + 9 * s, b.y + 2.5f * s, 0x8a5a2b);     /* its perch */
+    rect(b.x - 9 * s, b.y, b.x + 9 * s, b.y + 1.0f * s, 0xb07a40);
+    draw_bird_s(f, &b, s);
+}
+
 void cage_render(const tank_t *t, uint16_t *fb, int stride) {
     layout();
-    g_fb = fb; g_stride = stride;
-    g_dim = t->night ? 0.42f : 1.0f;
+    g_fb = fb; g_stride = stride; g_ox = g_oy = 0; g_w = TANK_W; g_h = TANK_H;
+    g_dim = t->night ? 0.42f : setup_active() ? 0.38f : 1.0f;   /* the setup's light words need the dark the tank's water gave them */
     draw_wall();
     draw_cage_back();
     draw_fixtures(t);
@@ -676,6 +786,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
             draw_bird(f, b);
         }
     draw_cage_front();
+    draw_cover();
 }
 
 #else
@@ -687,6 +798,8 @@ void cage_render(const struct tank *t, uint16_t *fb, int stride) { (void)t; (voi
 bool cage_bird_perched(int i) { (void)i; return false; }
 void cage_bird_feet(int i, float *x, float *y) { (void)i; *x = *y = 0; }
 void cage_inside(float *x0, float *x1, float *top, float *floor_y) { *x0 = *x1 = *top = *floor_y = 0; }
+const char *cage_words(const char *s) { return s; }
+void cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, float x, float y, float size, const fish_t *f, float room, double clock) { (void)fb; (void)stride; (void)ox; (void)oy; (void)w; (void)h; (void)x; (void)y; (void)size; (void)f; (void)room; (void)clock; }
 bool cage_tap(struct tank *t, float x, float y) { (void)t; (void)x; (void)y; return false; }
 void cage_wipe(struct tank *t, float x, float y) { (void)t; (void)x; (void)y; }
 float cage_seed_level(void) { return 0; }

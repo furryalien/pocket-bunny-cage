@@ -32,7 +32,9 @@ make CAGE=1 W3TANK=1 && ./cagesim-w3tank --fullscreen   # the W3-810: turned to 
 ```
 
 Tap the seed cup or the water dish to fill it, stroke along the floor to clean
-it, F drops seed, L hands the birds to the model.
+it, F drops seed, L hands the birds to the model. At night a cover comes down over the cage.
+On the W3-810, `w3tank/install-cage.sh` installs it with a menu entry
+([w3tank/README.md](w3tank/README.md)).
 
 The plan, the decisions so far and the phases are in
 [docs/CAGE_PLAN.md](docs/CAGE_PLAN.md). Fixes from pocket-tank are merged in

@@ -12682,8 +12682,14 @@ static const uint8_t *glyph(char ch) {
     const char *p = ch ? strchr(FONT_CHARS, ch) : NULL;
     return p ? FONT5X7[p - FONT_CHARS] : NULL;
 }
-static int text_w(const char *s, int scale) { int n = (int)strlen(s); return n ? n * 6 * scale - scale : 0; }
+#ifdef PT_CAGE
+#define CAGE_WORDS(s) ((s) = cage_words(s))      /* pocket-cage: the cage's words for the tank's (cage.h), measured as drawn */
+#else
+#define CAGE_WORDS(s) ((void)0)
+#endif
+static int text_w(const char *s, int scale) { CAGE_WORDS(s); int n = (int)strlen(s); return n ? n * 6 * scale - scale : 0; }
 static void draw_text(ctx_t *c, int x, int y, int scale, uint32_t rgb, const char *s) {
+    CAGE_WORDS(s);
     src_t col = src_color(rgb, c->dim);
     for (; *s; s++, x += 6 * scale) {
         const uint8_t *g = glyph(*s);
@@ -12729,6 +12735,7 @@ static bool stamp_ink(int u, int v, int w, int h, const char *l1, const char *l2
     return false;
 }
 void render_stamp(uint16_t *fb, int stride, int cx, int cy, float deg, uint32_t rgb, const char *l1, const char *l2, int scale) {
+    CAGE_WORDS(l1); if (l2) CAGE_WORDS(l2);
     ctx_t c = ctx_page(fb, stride);
     const int n = l2 && l2[0] ? 2 : 1, tw = n == 2 && text_w(l2, scale) > text_w(l1, scale) ? text_w(l2, scale) : text_w(l1, scale);
     const int w = tw + 2 * (8 + scale * 2), h = n * 7 * scale + (n - 1) * 3 * scale + 2 * (8 + scale * 2);
@@ -12752,6 +12759,7 @@ void render_stamp(uint16_t *fb, int stride, int cx, int cy, float deg, uint32_t 
  * only lengthens strokes and never thickens a bar - Strato wanted the line
  * smaller than the page's text (14 px) but not the font's 7 px. */
 static void draw_text_8px(ctx_t *c, int x, int y, uint32_t rgb, const char *s) {
+    CAGE_WORDS(s);
     src_t col = src_color(rgb, c->dim);
     for (; *s; s++, x += 6) {
         const uint8_t *g = glyph(*s);
@@ -12850,6 +12858,9 @@ static void draw_still_c(ctx_t *cc, float x, float y, float size, fish_t *f, con
     f->hunger = 4; f->stress = 0; f->goal.id = GOAL_EXPLORE;
     if (form) { f->shape = form->shape; f->fins = form->fins; f->pattern = form->pattern; f->evo = form->evo;
                 memcpy(f->body, form->body, sizeof f->body); memcpy(f->finl, form->finl, sizeof f->finl); }   /* (evo: a paragon's part shows wherever the fish is drawn, 0.4.3) */
+#ifdef PT_CAGE
+    if (cage_on()) { cage_draw_still(c.fb, c.stride, c.ox, c.oy, c.w, c.h, x, y, size, f, room, clock); return; }   /* pocket-cage: a bird's picture */
+#endif
     if (room > 0) fish_fit(f, x, y, size, room); else { f->x = x; f->y = y; f->size = size; }
     tank_fish_face(f);                           /* side-on, facing right */
     draw_fish_core(&c, f, tank_phase(clock, tank_fish_beat_rate(f)), false, f->size, 1e9f);   /* (a still's pace never changes: the clock's) */

@@ -23,8 +23,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
-
-struct tank;
+#include "tank.h"
 
 void cage_set_on(bool on);
 bool cage_on(void);
@@ -41,6 +40,25 @@ float cage_water_level(void);                /* 0..1 */
 int   cage_droppings(void);
 void  cage_seed_spot(float *x, float *y);    /* (the self-test) a point on the cup, on the dish */
 void  cage_water_spot(float *x, float *y);
+/* a bird as a picture where render.c draws a fish's (draw_still: the cards, the rows, the setup): into the buffer fb
+ * whose (0, 0) is frame pixel (ox, oy), w x h of it, round frame point (x, y), at the picture's size, inside `room` times a
+ * grown classic fish's length (render.h's FISH_ROOM_*) */
+void  cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, float x, float y, float size, const fish_t *f, float room, double clock);
+
+/* THE WORDS: the tank's text said of a cage - FISH a BIRD, FRY a CHICK, TANK the CAGE, SWIM FLY, PELLET SEED, the
+ * GLASS the CAGE, FIN WING - whole words, the case kept. render.c's font asks this of every line it draws or measures,
+ * so a line's width is always the width of what is drawn. The text itself while the cage is off (the tank's tests) */
+const char *cage_words(const char *s);
+
+/* THE AUTO-KEEPER's cage (autokeep.c, the touch apps): the cup filled when nearly empty (not with AUTO FEED off), the
+ * dish too, the floor cleaned once AK_CAGE_DIRTY droppings lie there. The keeper's own work it is not: no feeding, no
+ * pay. Returns what it did: 1 the seed, 2 the water, 4 the floor */
+#define AK_CAGE_LOW   0.15f
+#define AK_CAGE_DIRTY 20
+int   cage_autokeep(struct tank *t);
+/* THE COVER: a cloth over the cage while the light is out, drawn down and lifted over COVER_S */
+float cage_cover(void);                      /* 0 off .. 1 down */
+
 /* the chores' state, kept beside the save (the sim: cage.dat). get fills buf (cage_state_size bytes); set takes it
  * back (false: not a cage state - left as it was) */
 int   cage_state_size(void);
