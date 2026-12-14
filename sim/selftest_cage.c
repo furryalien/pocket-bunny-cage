@@ -9,6 +9,7 @@
  *   - THE CHORES: seed is used, droppings gather; a tap fills the cup (a feeding) and the dish, a stroke along the floor
  *     cleans it, and the chores' state comes back from its bytes (and a damaged one does not);
  *   - THE SOUNDS: songs and take-offs are asked for in two minutes by day;
+ *   - HAND-TAMING: under a still finger the trusting bird steps up (not the shy ones) and flies off when it lifts;
  *   - THE SHOP: the cage's names, no shrimp or crab for sale; with every toy, a bird bathes and the ball rolls;
  *   - THE MILLET: the scissors cut a spray where they cross it (a trim), a bare finger does not;
  *   - THE COVER BY HAND: a tap on the folded cloth covers the cage, a tap on the cover lifts it;
@@ -156,6 +157,23 @@ int selftest_cage(void) {
         }
         CCHECK(songs > 0 && flaps > 0, "two minutes asked for %d songs and %d flaps", songs, flaps);
         printf("selftest-cage: the sounds: %d songs, %d take-offs in two minutes\n", songs, flaps); }
+    {   /* HAND-TAMING: a finger held still; the trusting bird steps up, the shy one does not; lifted, it flies off */
+        for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(&T, i)) { T.fish[i].trust = 2; T.fish[i].hunger = fminf(T.fish[i].hunger, 4); }
+        T.fish[1].trust = 9;
+        float x0, x1, top, floor_y2; cage_inside(&x0, &x1, &top, &floor_y2);
+        const float hx = (x0 + x1) * 0.5f, hy = top + (floor_y2 - top) * 0.62f;
+        int up = -1;
+        for (int n = 0; n < 30 * 12 && up < 0; n++) {
+            tank_touch_hold(&T, hx, hy); tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt);
+            for (int i = 0; i < N_FISH_SLOTS; i++) if (cage_bird_on_finger(i)) up = i;
+        }
+        CCHECK(up == 1, "on the finger: bird %d (the trusting one is 1)", up);
+        if (up >= 0) CCHECK(fabsf(T.fish[up].x - hx) < 20, "the bird on the finger is %.0f px from it", fabsf(T.fish[up].x - hx));
+        render_tank(&T, g_fb, TANK_W);
+        if (prefix) shot(prefix, "finger");
+        for (int n = 0; n < 30 * 3; n++) { tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt); }
+        CCHECK(!cage_bird_on_finger(1), "the finger lifted and the bird stayed on it");
+        printf("selftest-cage: hand-taming: bird %d stepped up, flew off when the finger lifted\n", up); }
     {   /* THE SHOP: the cage's catalogue - its names, nothing hidden for sale, the toys drawn; the bath and the ball used */
         int area, page, row;
         CCHECK(strcmp(cage_item(2)->name, "LADDER") == 0 && cage_item(5) == NULL, "the castle is %s, the shrimp %s", cage_item(2)->name, cage_item(5) ? "sold" : "not sold");

@@ -23,7 +23,7 @@
 /* ---- the layout ---------------------------------------------------------- */
 
 enum { P_TOP, P_RIGHT, P_MID, P_LOW, N_PERCH };              /* the four dowels, top to bottom */
-enum { W_FLOOR = N_PERCH, W_SWING, W_BARS_L, W_BARS_R, N_WHERE };
+enum { W_FLOOR = N_PERCH, W_SWING, W_BARS_L, W_BARS_R, W_FINGER, N_WHERE };   /* (W_FINGER: the keeper's, held still) */
 
 typedef struct { float x0, x1, y; } perch_t;
 
@@ -64,12 +64,26 @@ static void layout(void) {
 static float g_sway, g_sway_v;
 static void swing_bar(float *x, float *y) { *x = L.sw_px + sinf(g_sway) * L.sw_len; *y = L.sw_py + cosf(g_sway) * L.sw_len; }
 
+/* THE FINGER (hand-taming): a finger held still in the cage for FINGER_AFTER_S is a perch for up to FINGER_SEATS birds
+ * that trust the keeper FINGER_TRUST or more and are not too hungry; it lifts, they fly off. The tank's own hold earns
+ * the trust (its fish sit where the birds are) */
+#define FINGER_AFTER_S  2.7f      /* tank.c's HOLD_ATTRACT_S */
+#define FINGER_TRUST    6.0f
+#define FINGER_HUNGER   7.5f      /* tank.c's HOLD_HUNGER_VETO */
+#define FINGER_SEATS    2
+#define FINGER_SLOPE    0.35f     /* it comes in from the lower right */
+static bool g_finger; static float g_finger_x, g_finger_y;
+static float finger_top(float x) { return g_finger_y - 4.5f * L.k + (x - g_finger_x) * FINGER_SLOPE; }
+static bool g_finger_ok(float x, float y) {                            /* inside the cage, clear of the dome and the floor */
+    return x > L.cl + 12 * L.k && x < L.cr - 30 * L.k && y > L.rail + 10 * L.k && y < L.floor_y - 24 * L.k;
+}
 /* where feet stand at place w, x along it */
 static float where_y(int w, float x) {
     (void)x;
     if (w < N_PERCH) return L.p[w].y - 2.0f * L.k;
     if (w == W_FLOOR) return L.floor_y;
     if (w == W_SWING) { float sx, sy; swing_bar(&sx, &sy); return sy - 1.5f * L.k; }
+    if (w == W_FINGER) return finger_top(x);
     return 0;
 }
 static void where_span(int w, float *x0, float *x1) {
@@ -77,6 +91,7 @@ static void where_span(int w, float *x0, float *x1) {
     if (w < N_PERCH) { *x0 = L.p[w].x0 + m; *x1 = L.p[w].x1 - m; }
     else if (w == W_FLOOR) { *x0 = L.cl + 3 * m; *x1 = L.cr - 3 * m; }
     else if (w == W_SWING) { *x0 = L.sw_px - L.sw_half + m; *x1 = L.sw_px + L.sw_half - m; }
+    else if (w == W_FINGER) { *x0 = g_finger_x - 2 * L.k; *x1 = g_finger_x + 14 * L.k; }
     else *x0 = *x1 = (w == W_BARS_L ? L.cl + 4 * L.k : L.cr - 4 * L.k);
 }
 
@@ -382,6 +397,34 @@ void cage_tick(tank_t *t, float dt) {
     C.water -= dt / (3 * 24 * 3600.0f); if (C.water < 0) C.water = 0;   /* a full dish dries in three days untouched */
     if (C.n > 30)                                                       /* a dirty floor: the birds a touch uneasy */
         for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(t, i)) t->fish[i].stress = fminf(10, t->fish[i].stress + 0.002f * dt * (C.n - 30) / 30.0f);
+    {   const bool was = g_finger;                                     /* THE FINGER */
+        g_finger = t->hold_time >= FINGER_AFTER_S        /* (hold_time: the tick consumes hold_active; the time drops to 0 when it lifts) */
+                 && !t->night && !t->startled
+                && g_finger_ok(t->hold_x, t->hold_y);
+        if (g_finger && !was) { g_finger_x = t->hold_x; g_finger_y = t->hold_y; }
+        if (g_finger && fabsf(t->hold_x - g_finger_x) + fabsf(t->hold_y - g_finger_y) > 6 * L.k) g_finger = false;   /* (it moved: not a perch) */
+        int seated = 0;
+        for (int i = 0; i < N_FISH_SLOTS; i++) if (B[i].init && (B[i].where == W_FINGER || (B[i].where < 0 && B[i].to == W_FINGER))) {
+            if (!g_finger) choose(t, i);                                  /* lifted: off they go */
+            else seated++;
+        }
+        while (g_finger && seated < FINGER_SEATS) {                       /* the most trusting comes first */
+            int best = -1;
+            for (int i = 0; i < N_FISH_SLOTS; i++) {
+                if (!tank_swims(t, i) || !B[i].init || B[i].where == W_FINGER || (B[i].where < 0 && B[i].to == W_FINGER)) continue;
+                const fish_t *f = &t->fish[i];
+                if (f->trust < FINGER_TRUST || f->hunger >= FINGER_HUNGER || f->stage < STAGE_JUV) continue;
+                if (best < 0 || f->trust > t->fish[best].trust) best = i;
+            }
+            if (best < 0) break;
+            bird_t *b = &B[best];
+            const float x = seated == 0 ? g_finger_x + 1 * L.k : g_finger_x + 11 * L.k;
+            fly_to(b, W_FINGER, x, false);
+            b->by = finger_top(x); b->face = -1; b->goal = (int)t->fish[best].goal.id; b->react = -1;
+            hear(SND_INVESTIGATE, 280);
+            seated++;
+        }
+    }
     for (int i = 0; i < N_FISH_SLOTS; i++) {
         bird_t *b = &B[i];
         if (!tank_swims(t, i)) { b->init = false; continue; }
@@ -404,9 +447,9 @@ void cage_tick(tank_t *t, float dt) {
             b->dwell -= dt;
             if (changed) { b->goal = (int)f->goal.id; b->dwell = fminf(b->dwell, rndr(0.2f, 1.2f)); }   /* a new goal: off shortly (never all at once) */
             if (b->dwell <= 0) {
-                const bool stay = !changed && (b->goal == GOAL_REST || b->goal == GOAL_INSPECT_REEF ||
+                const bool stay = (b->where == W_FINGER && g_finger) || (!changed && (b->goal == GOAL_REST || b->goal == GOAL_INSPECT_REEF ||
                                                (b->goal == GOAL_VISIT_BUBBLES && (!has(t, IT_BATH) || rnd() < 0.5f)) ||   /* (with a bath: now and then the other) */
-                                               (b->goal == GOAL_SEEK_FOOD && b->act == ACT_PECK && f->hunger > 1.5f && (b->where != P_MID || C.seed > 0)));
+                                               (b->goal == GOAL_SEEK_FOOD && b->act == ACT_PECK && f->hunger > 1.5f && (b->where != P_MID || C.seed > 0))));
                 if (stay) b->dwell = dwell_for(b->goal);
                 else choose(t, i);
             } else if (b->where < N_PERCH || b->where == W_FLOOR) {   /* a hop along, now and then */
@@ -597,6 +640,7 @@ int cage_autokeep(tank_t *t) {
 }
 bool cage_bird_bathing(int i) { return i >= 0 && i < N_FISH_SLOTS && B[i].init && B[i].act == ACT_BATH; }
 bool cage_ball_rolling(void) { return fabsf(g_ball_v) > 5 * L.k; }
+bool cage_bird_on_finger(int i) { return i >= 0 && i < N_FISH_SLOTS && B[i].init && B[i].where == W_FINGER; }
 float cage_cover(void) { return g_cover; }
 void cage_cover_toggle(tank_t *t) { flip_light(t); tank_handled(t); }
 void cage_cover_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; roll_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
@@ -782,6 +826,22 @@ static void draw_toys(const tank_t *t) {
     }
     if (has(t, IT_BATH)) bath_at(bath_x0(), bath_x1(), L.floor_y - 2 * k, 16 * k);
     if (has(t, IT_BALL)) ball_at(g_ball_x < 0 ? L.cx : g_ball_x, L.floor_y - 9 * k, 7 * k, g_ball_spin);
+}
+/* the keeper's finger, held in through the bars: from the lower right, its nail at the tip */
+static void draw_finger(const tank_t *t) {
+    if (t->hold_time < 0.4f || t->night) return;
+    const float k = L.k, x0 = g_finger ? g_finger_x : t->hold_x, y0 = g_finger ? g_finger_y : t->hold_y;
+    if (!g_finger_ok(x0, y0)) return;
+    const float x1 = TANK_W + 30 * k, y1 = y0 + (x1 - x0) * FINGER_SLOPE;
+    line(x0 + 1 * k, y0 + 1.2f * k, x1, y1 + 1.2f * k, 10 * k, 0xc89878);                       /* its shade underneath */
+    line(x0, y0, x1, y1, 9 * k, 0xf0c8a8);
+    line(x0 + 2 * k, y0 - 2.6f * k, x1, y1 - 2.6f * k, 2.2f * k, 0xf8dcc4);                     /* the light along its top */
+    ellipse(x0, y0, 4.5f * k, 4.5f * k, 0xf0c8a8);
+    ellipse(x0 + 0.8f * k, y0 - 1.2f * k, 2.6f * k, 2.0f * k, 0xf8e4dc);                         /* the nail */
+    for (int i = 1; i <= 2; i++) {                                                               /* a knuckle's creases */
+        const float cx = x0 + (18 + 3 * i) * k, cy = y0 + (cx - x0) * FINGER_SLOPE;
+        line(cx, cy - 3.5f * k, cx - 1 * k, cy + 3.5f * k, 0.8f * k, 0xd0a888);
+    }
 }
 static void draw_toys_front(const tank_t *t) {                                            /* outside the bars, leaning on them */
     const float k = L.k;
@@ -1103,6 +1163,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
     draw_fixtures(t);
     draw_millet(t);
     draw_toys(t);
+    draw_finger(t);
     draw_seed(t);
     for (int pass = 0; pass < 2; pass++)                  /* the sitting birds, then the flying ones over them */
         for (int i = 0; i < N_FISH_SLOTS; i++) {
@@ -1147,6 +1208,7 @@ bool cage_item_hidden(int i) { (void)i; return false; }
 int cage_take_sound(int *pitch_q8) { (void)pitch_q8; return -1; }
 bool cage_bird_bathing(int i) { (void)i; return false; }
 bool cage_ball_rolling(void) { return false; }
+bool cage_bird_on_finger(int i) { (void)i; return false; }
 const char *cage_bg_name(int bg) { (void)bg; return ""; }
 void cage_bg_words(int bg, const char **l1, const char **l2) { (void)bg; *l1 = *l2 = ""; }
 void cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int item, bool lit, const tank_t *t) { (void)fb; (void)stride; (void)ox; (void)oy; (void)w; (void)h; (void)x; (void)y; (void)sc; (void)item; (void)lit; (void)t; }

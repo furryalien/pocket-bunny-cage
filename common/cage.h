@@ -68,6 +68,7 @@ void  cage_bg_words(int bg, const char **l1, const char **l2);
 void  cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int item, bool lit, const tank_t *t);
 bool  cage_bird_bathing(int i);              /* (tests) bird i is in the bath */
 bool  cage_ball_rolling(void);              /* (tests) the ball is rolling */
+bool  cage_bird_on_finger(int i);            /* (tests) bird i stands on the keeper's finger (hand-taming) */
 void  cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit);
 
 /* THE SOUNDS: the next cue the cage asks for (sounds.h's SND_*: a song now and then, wings on take-off, the bell, the
