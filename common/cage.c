@@ -831,7 +831,9 @@ static uint32_t mix(uint32_t a, uint32_t b, float t) {
 }
 static uint32_t shade(uint32_t c, float f) { return mix(0, c, f > 1 ? 1 : f); }
 static uint32_t tint(uint32_t c, float f) { return mix(c, 0xffffff, f); }
+static bool g_sil; static uint32_t g_sil_c;     /* SILHOUETTE: every colour drawn as g_sil_c (a bird's outline, below) */
 static uint16_t pk(uint32_t c) {
+    if (g_sil) c = g_sil_c;
     int r = (int)(((c >> 16) & 255) * g_dim), g = (int)(((c >> 8) & 255) * g_dim), b = (int)((c & 255) * g_dim * (g_dim < 1 ? 1.15f : 1));
     if (b > 255) b = 255;
     return FB_SWAP16((uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)));
@@ -882,9 +884,11 @@ static void line(float x0, float y0, float x1, float y1, float w, uint32_t c) {
 }
 
 /* the wall behind: plain warm paper */
+static uint32_t g_wall_mid = 0xe8d8b8;           /* the wall's middle colour, the bars are drawn toward it */
 static void draw_wall(const tank_t *t) {
     const float k = L.k;
     const int bg = t->bg_now < BG_N ? t->bg_now : 0;                      /* THE WALLS: the shop's backgrounds */
+    g_wall_mid = mix(WALL[bg].top, WALL[bg].bot, 0.5f);
     for (int y = 0; y < TANK_H; y++) {
         const uint16_t a = pk(mix(WALL[bg].top, WALL[bg].bot, (float)y / TANK_H));   /* a plain wall, lighter at the top */
         uint16_t *row = g_fb + (size_t)y * g_stride;
@@ -894,7 +898,7 @@ static void draw_wall(const tank_t *t) {
     rect(0, L.floor_y + 5 * k, TANK_W, L.floor_y + 7 * k, 0xc49a6c);
 }
 
-static const uint32_t BRASS = 0xc9a24a, BRASS_D = 0x8a6a2a, BRASS_L = 0xead39a;
+static const uint32_t BRASS = 0xc9a24a, BRASS_D = 0x8a6a2a;
 
 static float dome_y(float x) {                 /* the dome's outline above the rail */
     const float rx = (L.cr - L.cl) * 0.5f, u = (x - L.cx) / rx;
@@ -969,8 +973,8 @@ static void millet_at(float x, float y0, float y1, float k);
 /* the nest box: behind the birds, its inside and its roof; in front, its lip, the straw, the eggs, the shells */
 static void draw_nest_back(void) {
     const float k = L.k; float x0, y0, x1, y1; nest_box(&x0, &y0, &x1, &y1);
-    rect(x0, y0, x1, y1, 0x6a4428);                                          /* the inside, in shadow */
-    rect(x0 + 2 * k, y0 + 2 * k, x1 - 2 * k, y0 + 6 * k, 0x553620);         /* (the roof's shadow on it) */
+    rect(x0, y0, x1, y1, 0x9a7048);                                          /* the inside, in shadow (lighter: the UX pass) */
+    rect(x0 + 2 * k, y0 + 2 * k, x1 - 2 * k, y0 + 6 * k, 0x86603c);         /* (the roof's shadow on it) */
     rect(x0 - 3 * k, y0 - 4 * k, x1 + 2 * k, y0, 0xb98552);                 /* the roof, a plank overhanging */
     rect(x0 - 3 * k, y0 - 4 * k, x1 + 2 * k, y0 - 3 * k, 0xd09a62);         /* its lit edge */
     rect(x1 - 1 * k, y0 + 4 * k, x1 + 2 * k, y0 + 12 * k, 0x8a8a90);        /* a hook on the bars */
@@ -1101,11 +1105,13 @@ static void draw_cage_back(void) {
         ellipse(x, y, (2.2f + 0.4f * C.kind[i]) * k, 1.3f * k, 0xf6f6f0);
         ellipse(x + (C.kind[i] - 1) * 0.5f * k, y - 0.2f * k, 1.0f * k, 0.8f * k, C.kind[i] == 1 ? 0x5a6a3a : 0x4a3a2a);
     }
-    const int n = (int)((L.cr - L.cl) / (13 * k));
-    for (int i = 0; i <= n; i++) {                                           /* the bars */
+    /* THE BARS (the UX pass, 2026-12-14: "the bars of the cage and other elements detract from the birds"): fewer, thinner,
+       no glint, and coloured part way from brass to the wall, so they read as the cage's back and the birds stand on them */
+    const int n = (int)((L.cr - L.cl) / (19 * k));
+    const uint32_t bar = mix(g_wall_mid, BRASS_D, 0.42f);
+    for (int i = 1; i < n; i++) {
         const float x = L.cl + (L.cr - L.cl) * i / n;
-        line(x, dome_y(x), x, L.floor_y, 1.6f * k, BRASS_D);
-        line(x - 0.4f * k, dome_y(x) + 2, x - 0.4f * k, L.floor_y, 0.6f * k, BRASS_L);
+        line(x, dome_y(x), x, L.floor_y, 1.1f * k, bar);
     }
     float px = L.cl, py = L.rail;                                            /* the dome's rim */
     for (int i = 1; i <= 40; i++) {
@@ -1114,7 +1120,7 @@ static void draw_cage_back(void) {
         px = x; py = y;
     }
     line(L.cl, L.rail, L.cr, L.rail, 2.6f * k, BRASS);                       /* the rails */
-    line(L.cl, L.rail + (L.floor_y - L.rail) * 0.5f, L.cr, L.rail + (L.floor_y - L.rail) * 0.5f, 1.4f * k, BRASS_D);
+    line(L.cl, L.rail + (L.floor_y - L.rail) * 0.5f, L.cr, L.rail + (L.floor_y - L.rail) * 0.5f, 1.1f * k, bar);   /* (the middle rail as soft) */
     line(L.cl, L.rail, L.cl, L.floor_y, 2.6f * k, BRASS);                    /* the corner posts */
     line(L.cr, L.rail, L.cr, L.floor_y, 2.6f * k, BRASS);
     ellipse(L.cx, L.apex - 7 * k, 6 * k, 6 * k, BRASS);                      /* the ring on top */
@@ -1232,7 +1238,18 @@ static void b_line(const bf_t *F, float x0, float y0, float x1, float y1, float 
 
 
 static void draw_bird_s(const fish_t *f, const bird_t *b, float s);
-static void draw_bird(const fish_t *f, const bird_t *b) { draw_bird_s(f, b, bird_scale(f)); }
+/* a bird with its OUTLINE (the UX pass): its silhouette a pixel out each way in a dark warm edge, then the bird - so it
+   reads against the bars, the perches and the wall whatever its colours */
+#define BIRD_EDGE 0x3a2c22
+static void draw_bird_edged(const fish_t *f, const bird_t *b, float s) {
+    const int ox = g_ox, oy = g_oy;
+    static const int D[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    g_sil = true; g_sil_c = BIRD_EDGE;
+    for (int d = 0; d < 4; d++) { g_ox = ox - D[d][0]; g_oy = oy - D[d][1]; draw_bird_s(f, b, s); }
+    g_sil = false; g_ox = ox; g_oy = oy;
+    draw_bird_s(f, b, s);
+}
+static void draw_bird(const fish_t *f, const bird_t *b) { draw_bird_edged(f, b, bird_scale(f)); }
 static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
     const int sp = f->shape % SHAPE_N, spc = species_of(f);
     const uint32_t body = f->color ? f->color & 0xffffff : 0xe8c838;
@@ -1358,7 +1375,7 @@ void cage_draw_still(uint16_t *fb, int stride, int ox, int oy, int w, int h, flo
     b.where = P_TOP; b.act = ACT_SIT; b.face = 1; b.anim = (float)fmod(clock, 1000.0);
     rect(b.x - 9 * s, b.y, b.x + 9 * s, b.y + 2.5f * s, 0x8a5a2b);     /* its perch */
     rect(b.x - 9 * s, b.y, b.x + 9 * s, b.y + 1.0f * s, 0xb07a40);
-    draw_bird_s(f, &b, s);
+    draw_bird_edged(f, &b, s);
 }
 
 void cage_render(const tank_t *t, uint16_t *fb, int stride) {

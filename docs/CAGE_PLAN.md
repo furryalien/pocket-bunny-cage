@@ -236,6 +236,13 @@ The setup's PLACE THE BUBBLES page is HANG THE SWING in the cage (the swing's
 place is kept in the cage's state), and the bubbles' badge is FIRST SPLASH with
 a water dish for its picture (`assets/cage_icons/`, `tools/gen_cage_icons.py`).
 
+The UX pass (2026-12-14: "the bars of the cage and other elements detract from
+the birds"): the bars are fewer (one per 19 px of width, not 13), thinner, have
+no glint, and are coloured part way from brass to the wall, as is the middle
+rail; the frame (the dome's rim, the top rail, the corner posts) stays brass.
+Every bird, in the cage and on the cards, has a one-pixel dark outline. The
+nest box is lighter wood. Phase 3 below waits: it needs ESP-IDF 5.4.1.
+
 Not yet: the other milestone badges' pictures are still fish; "fruit" isn't in the
 shop (no tank item maps to it); the wings page's drag still stretches "wings"
 (the fins' length) while its choices are the kind; the legacy Android app is
