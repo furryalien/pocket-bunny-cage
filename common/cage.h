@@ -70,6 +70,11 @@ bool  cage_bird_bathing(int i);              /* (tests) bird i is in the bath */
 bool  cage_ball_rolling(void);              /* (tests) the ball is rolling */
 void  cage_bg_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int x, int y, int sc, int bg, bool lit);
 
+/* THE SOUNDS: the next cue the cage asks for (sounds.h's SND_*: a song now and then, wings on take-off, the bell, the
+ * bath) and its pitch (256 = as recorded), or -1: none left. The platform plays them; a cage nobody listens to keeps
+ * the last few */
+int   cage_take_sound(int *pitch_q8);
+
 /* THE AUTO-KEEPER's cage (autokeep.c, the touch apps): the cup filled when nearly empty (not with AUTO FEED off), the
  * dish too, the floor cleaned once AK_CAGE_DIRTY droppings lie there. The keeper's own work it is not: no feeding, no
  * pay. Returns what it did: 1 the seed, 2 the water, 4 the floor */

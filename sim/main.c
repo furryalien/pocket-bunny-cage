@@ -4527,6 +4527,7 @@ static void sound_frame(uint32_t now, float dt) {
     notice_tick(&tank, dt, setup_holds_notices(&tank) || confirm_view || milestones_view || settings_view || shop_view || battery_view || adv_up());
     int cue = notice_take_cue();
     if (cue >= 0) snd(cue, AUDIO_PITCH_ONE);
+    {   int pq8; while ((cue = cage_take_sound(&pq8)) >= 0) snd(cue, pq8); }   /* pocket-cage: songs, wings, the bell, the bath */
     bool loop = setup_active() && !setup_is_birth() && setup_page() == SETUP_PG_BUBBLES;
     if (loop != s_loop_on && s_adev) {
         SDL_LockAudioStream(s_adev);

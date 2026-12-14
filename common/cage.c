@@ -14,6 +14,7 @@
 #include "tank_events.h"
 #include "progression.h"
 #include "backgrounds.h"
+#include "sounds.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -97,6 +98,7 @@ typedef struct {
     int      act, goal;
     float    dwell, react, hop_in, peck_t, anim, flap;
     bool  peck_millet;     /* clinging by a millet spray, pecking it */
+    float sing;            /* seconds of song left: its beak opens and shuts */
 } bird_t;
 
 static bird_t B[N_FISH_SLOTS];
@@ -109,6 +111,17 @@ static bird_t B[N_FISH_SLOTS];
 static struct { float seed, water; int n; float dx[DROP_MAX]; uint8_t kind[DROP_MAX]; int from_you; } C = { 1, 1, 0, {0}, {0}, 0 };
 static float g_drop_in[N_FISH_SLOTS];
 static float g_cover;                         /* THE COVER: 0 off .. 1 down */
+/* THE SOUNDS: what the cage asks to be heard this frame (cage_take_sound), a few at most; the player's cooldowns keep
+ * them from crowding */
+static struct { int cue, pitch; } g_snd[8]; static int g_snd_n;
+static void hear(int cue, int pitch) { if (g_snd_n < 8) { g_snd[g_snd_n].cue = cue; g_snd[g_snd_n].pitch = pitch; g_snd_n++; } }
+int cage_take_sound(int *pitch_q8) {
+    if (g_snd_n <= 0) return -1;
+    const int c = g_snd[0].cue; *pitch_q8 = g_snd[0].pitch;
+    memmove(g_snd, g_snd + 1, sizeof g_snd[0] * (size_t)--g_snd_n);
+    return c;
+}
+static float g_song_in[N_FISH_SLOTS];
 #define COVER_S 1.2f
 static float rnd(void);
 
@@ -168,6 +181,7 @@ static void fly_to(bird_t *b, int w, float x, bool hop) {
     b->arc = hop ? 5 * L.k : 10 * L.k + d * 0.18f;
     if (fabsf(dx) > 0.5f) b->face = dx > 0 ? 1 : -1;
     b->where = -1; b->act = ACT_SIT;
+    if (!hop) hear(SND_FLAP, 240 + (int)(rnd() * 40));                  /* wings */
 }
 
 /* THE MILLET (the tank's grass): a spray for each of the tank's first three beds, clipped to the right bars, the left
@@ -328,12 +342,13 @@ static void land(const tank_t *t, int i) {
     if (b->where == W_BARS_L || b->where == W_BARS_R) b->act = ACT_CLING;
     else if (b->goal == GOAL_SEEK_FOOD && b->where == P_MID && b->x < L.p[P_MID].x0 + 14 * L.k) b->act = ACT_PECK;
     else if (b->goal == GOAL_SEEK_FOOD && b->where == W_FLOOR) b->act = ACT_PECK;
-    else if (b->goal == GOAL_VISIT_BUBBLES && b->where == W_FLOOR && has(t, IT_BATH) && b->x > bath_x0() && b->x < bath_x1()) { b->act = ACT_BATH; b->y = bath_top(); }
+    else if (b->goal == GOAL_VISIT_BUBBLES && b->where == W_FLOOR && has(t, IT_BATH) && b->x > bath_x0() && b->x < bath_x1()) { b->act = ACT_BATH; b->y = bath_top(); hear(SND_SPLASH, 256); }
     else if (b->goal == GOAL_VISIT_BUBBLES && b->where == W_FLOOR) b->act = ACT_DRINK;
-    else if (b->goal == GOAL_INSPECT_REEF) b->act = ACT_LOOK;
+    else if (b->goal == GOAL_INSPECT_REEF) { b->act = ACT_LOOK; if (fabsf(b->x - L.bell_x) < 14 * L.k) hear(SND_BELL, 256); }   /* the bell rung */
     if (b->goal == GOAL_DART_PLAY && b->where == W_SWING) g_sway_v += 0.9f * b->face;   /* a push on landing */
     if ((b->goal == GOAL_DART_PLAY || b->goal == GOAL_EXPLORE) && b->where == W_FLOOR && has(t, IT_BALL) && fabsf(b->x - g_ball_x) < 16 * L.k)
-        g_ball_v = (g_ball_x >= b->x ? 1 : -1) * rndr(50, 90) * L.k;                     /* a shove, and the bell inside rings */
+    {   g_ball_v = (g_ball_x >= b->x ? 1 : -1) * rndr(50, 90) * L.k;                     /* a shove, and the bell inside rings */
+        hear(SND_BELL, 360); }
     (void)f;
 }
 
@@ -389,7 +404,8 @@ void cage_tick(tank_t *t, float dt) {
             b->dwell -= dt;
             if (changed) { b->goal = (int)f->goal.id; b->dwell = fminf(b->dwell, rndr(0.2f, 1.2f)); }   /* a new goal: off shortly (never all at once) */
             if (b->dwell <= 0) {
-                const bool stay = !changed && (b->goal == GOAL_REST || b->goal == GOAL_VISIT_BUBBLES || b->goal == GOAL_INSPECT_REEF ||
+                const bool stay = !changed && (b->goal == GOAL_REST || b->goal == GOAL_INSPECT_REEF ||
+                                               (b->goal == GOAL_VISIT_BUBBLES && (!has(t, IT_BATH) || rnd() < 0.5f)) ||   /* (with a bath: now and then the other) */
                                                (b->goal == GOAL_SEEK_FOOD && b->act == ACT_PECK && f->hunger > 1.5f && (b->where != P_MID || C.seed > 0)));
                 if (stay) b->dwell = dwell_for(b->goal);
                 else choose(t, i);
@@ -417,6 +433,13 @@ void cage_tick(tank_t *t, float dt) {
                 }
             }
             if (b->act == ACT_BATH) f->stress = fmaxf(0, f->stress - 0.3f * dt);           /* a splash: it settles */
+            if (!t->night && b->act != ACT_SLEEP && f->stage >= STAGE_JUV && (g_song_in[i] -= dt) <= 0) {   /* a song, now and then: */
+                const bool content = f->stress < 3.5f && f->hunger < 6.5f;                  /* more often from a content bird */
+                g_song_in[i] = content ? rndr(20, 55) : rndr(60, 140);
+                const int sp = f->shape % SHAPE_N;
+                if (content || rnd() < 0.3f) { hear(SND_SONG, sp == SHAPE_CLASSIC ? 272 : sp == SHAPE_BULBOUS ? 236 : 252); b->sing = 1.4f; }
+            }
+            if (b->sing > 0) b->sing -= dt;
             if (b->where == W_BARS_L && has(t, IT_CUTTLE) && fabsf(b->y - cuttle_y()) < 16 * L.k)
                 f->stress = fmaxf(0, f->stress - 0.15f * dt);                                /* at the cuttlebone */
             if (b->act == ACT_DRINK) {                    /* at the dish: it drinks it down - a dry one worries it */
@@ -1031,6 +1054,7 @@ static void draw_bird_s(const fish_t *f, const bird_t *b, float s) {
     if (sp == SHAPE_CLASSIC) b_tri(F, hx + 4, hy - 1.5f, hx + 4, hy + 1.3f, hx + 7.5f, hy + 0.2f + dip, beak);
     else { b_tri(F, hx + 3.8f, hy - 1.8f, hx + 3.8f, hy + 1.8f, hx + 6.6f, hy + 0.8f, beak); b_ell(F, hx + 5.8f, hy + 1.4f, 0.8f, 1.0f, shade(beak, 0.8f)); }
     if (sp == SHAPE_SLENDER) b_ell(F, hx + 3.7f, hy - 1.9f, 1.0f, 0.7f, 0x6a8ad8);  /* the cere */
+    if (b->sing > 0 && sinf(b->anim * 26) > 0) b_tri(F, hx + 4, hy + 0.6f, hx + 4, hy + 2.6f, hx + 6.8f, hy + 2.2f, beak);   /* singing: the beak open */
     if (b->act == ACT_BATH) {                                                  /* splashing: drops thrown up round it */
         for (int i = 0; i < 6; i++) {
             const float ph = fmodf(b->anim * 1.7f + i * 0.37f, 1.0f), side = (i & 1) ? 1 : -1;
@@ -1120,6 +1144,7 @@ void cage_cover_spot(float *x, float *y) { *x = *y = 0; }
 void cage_cover_toggle(tank_t *t) { (void)t; }
 const sd_item_t *cage_item(int i) { return i >= 0 && i < SD_ITEM_COUNT ? &SD_ITEMS[i] : NULL; }
 bool cage_item_hidden(int i) { (void)i; return false; }
+int cage_take_sound(int *pitch_q8) { (void)pitch_q8; return -1; }
 bool cage_bird_bathing(int i) { (void)i; return false; }
 bool cage_ball_rolling(void) { return false; }
 const char *cage_bg_name(int bg) { (void)bg; return ""; }

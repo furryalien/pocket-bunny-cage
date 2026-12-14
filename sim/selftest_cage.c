@@ -8,6 +8,7 @@
  *   - a hungry bird eats: the seed cup's seed is taken as a meal by tank.c (eaten counts go up, hunger down);
  *   - THE CHORES: seed is used, droppings gather; a tap fills the cup (a feeding) and the dish, a stroke along the floor
  *     cleans it, and the chores' state comes back from its bytes (and a damaged one does not);
+ *   - THE SOUNDS: songs and take-offs are asked for in two minutes by day;
  *   - THE SHOP: the cage's names, no shrimp or crab for sale; with every toy, a bird bathes and the ball rolls;
  *   - THE MILLET: the scissors cut a spray where they cross it (a trim), a bare finger does not;
  *   - THE COVER BY HAND: a tap on the folded cloth covers the cage, a tap on the cover lifts it;
@@ -24,6 +25,7 @@
 #include "advisor.h"
 #include "progression.h"
 #include "cage.h"
+#include "sounds.h"
 #include "backgrounds.h"
 
 #ifndef PT_CAGE
@@ -43,6 +45,13 @@ static void shot(const char *prefix, const char *tag) {
     }
     fclose(f);
     printf("selftest-cage: %s\n", path);
+}
+
+/* a brain for the bath's check: bird 0 always wants the water (it goes to the dish or the bath); the rest, the rules */
+static goal_t wants_water(const tank_t *t, int i, bool request) {
+    goal_t g = advisor_rules(t, i, request);
+    if (i == 0) { g.id = GOAL_VISIT_BUBBLES; g.urgency = 3; }
+    return g;
 }
 
 int selftest_cage(void) {
@@ -138,6 +147,15 @@ int selftest_cage(void) {
     if (prefix) shot(prefix, "chores");
     {   int diff = 0; for (int i = 1; i < TANK_W * TANK_H; i++) diff += g_fb[i] != g_fb[0];
         CCHECK(diff > TANK_W * TANK_H / 4, "the frame is nearly one colour (%d px differ)", diff); }
+    {   /* THE SOUNDS: in two minutes of a cage by day, songs and wings are asked for */
+        int songs = 0, flaps = 0, pq8, c;
+        while (cage_take_sound(&pq8) >= 0) {}
+        for (int n = 0; n < 30 * 120; n++) {
+            tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt);
+            while ((c = cage_take_sound(&pq8)) >= 0) { songs += c == SND_SONG; flaps += c == SND_FLAP; }
+        }
+        CCHECK(songs > 0 && flaps > 0, "two minutes asked for %d songs and %d flaps", songs, flaps);
+        printf("selftest-cage: the sounds: %d songs, %d take-offs in two minutes\n", songs, flaps); }
     {   /* THE SHOP: the cage's catalogue - its names, nothing hidden for sale, the toys drawn; the bath and the ball used */
         int area, page, row;
         CCHECK(strcmp(cage_item(2)->name, "LADDER") == 0 && cage_item(5) == NULL, "the castle is %s, the shrimp %s", cage_item(2)->name, cage_item(5) ? "sold" : "not sold");
@@ -149,11 +167,11 @@ int selftest_cage(void) {
         int bathed = 0, rolled = 0;
         for (int n = 0; n < 30 * 600 && !(bathed && rolled); n++) {
             const float ball0 = 0; (void)ball0;
-            tank_tick(&T, dt, advisor_rules); cage_tick(&T, dt);
-            for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(&T, i) && T.fish[i].goal.id == GOAL_VISIT_BUBBLES) bathed |= cage_bird_bathing(i);
+            tank_tick(&T, dt, wants_water); cage_tick(&T, dt);                    /* (bird 0 wants the water; the rest, the rules) */
+            for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(&T, i)) { bathed |= cage_bird_bathing(i); }
             rolled |= cage_ball_rolling();
         }
-        CCHECK(bathed, "no bird bathed in ten minutes with a bath");
+        CCHECK(bathed, "a bird that wants the water never bathed in ten minutes with a bath");
         CCHECK(rolled, "the ball never rolled in ten minutes");
         render_tank(&T, g_fb, TANK_W);
         if (prefix) shot(prefix, "toys");
