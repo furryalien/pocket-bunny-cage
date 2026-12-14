@@ -243,6 +243,11 @@ rail; the frame (the dome's rim, the top rail, the corner posts) stays brass.
 Every bird, in the cage and on the cards, has a one-pixel dark outline. The
 nest box is lighter wood. Phase 3 below waits: it needs ESP-IDF 5.4.1.
 
+The Android cage fills its screen: the APK builds the cage 656, 720 and 880
+tall (a library each) and the activity loads the one that covers most of the
+screen, so a 16:10 tablet (the Fire HD6, 800 x 1280) gets 410 x 656 with no
+bars down its sides. The APK is 23 MB with the three (13.5 MB with one).
+
 Not yet: the other milestone badges' pictures are still fish; "fruit" isn't in the
 shop (no tank item maps to it); the wings page's drag still stretches "wings"
 (the fins' length) while its choices are the kind; the legacy Android app is

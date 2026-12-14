@@ -1,9 +1,12 @@
 ﻿# apktank: pocket-cage on Android
 
-**pocket-cage** builds the bird cage by default: the tall world (410 wide,
-880 rows, so a 20:9 phone fills its height; `-PptCageH=720` or another height
-for other screens), portrait, with the cage's menu (Seed, Water, Cover, Keeper,
-Shop, Scissors, Help). `./gradlew assembleRelease -PptTank=1` builds the
+**pocket-cage** builds the bird cage by default: a tall world 410 wide,
+portrait, with the cage's menu (Seed, Water, Cover, Keeper, Shop, Scissors,
+Help). The APK holds the cage at three heights, a native library each
+(`libmain_656.so` for a 16:10 tablet, `720` for 16:9, `880` for a 19.5:9 -
+20:9 phone), and the activity loads the one that covers the most of its screen
+(logcat says which). `-PptCageH=656` (or a comma list) builds only those, for a
+smaller APK. `./gradlew assembleRelease -PptTank=1` builds the
 landscape fish tank described below. For an emulator add
 `-PptAbis=x86_64`.
 
