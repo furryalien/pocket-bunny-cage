@@ -197,6 +197,7 @@ static const char ANDROID_HELP[] =
     "The farm also keeps itself: the honey and the water are topped up, the top tidied, "
     "and the sleeve goes on at 21:30 and off at 7:00.\n"
     "Three quick taps scare the ants.\n"
+    "NEW FARM: Menu > New farm starts over (it asks first). A new farm asks: tall or wide.\n"
 #if defined(PT_TABLET) || defined(PT_MENU_QUIT)
     "MENU: the button at the top left. Menu > Quit saves and closes the farm.";
 #else
@@ -269,18 +270,20 @@ static void android_pick_tool(int tool, const char *name) {
 }
 
 static void android_menu(void) {
-    enum { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE, M_WATER };
-#if defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: the honey, the water tube and the cover */
+    enum { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE, M_WATER, M_NEWFARM };
+#if defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: the honey, the water tube and the cover; New farm, the START OVER?
+                                              prompt (the sim's X, the boards' BOOT + tap) - a new farm asks TALL or WIDE */
 #if defined(PT_TABLET) || defined(PT_MENU_QUIT)
-    static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "Help", "Quit", "Close" };
-    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE };
+    static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "New farm", "Help", "Quit", "Close" };
+    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_NEWFARM, M_HELP, M_QUIT, M_CLOSE };
 #else
-    static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "Help", "Close" };
-    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_HELP, M_CLOSE };
+    static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "New farm", "Help", "Close" };
+    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_NEWFARM, M_HELP, M_CLOSE };
 #endif
     const char *const title = "Pocket Ant Farm",
                       *const what = "Keeper: your ants, badges and settings. Shop: spend sugar cubes.\n"
-                                    "Scissors trim the grass: drag sideways across a tuft, then DONE.";
+                                    "Scissors trim the grass: drag sideways across a tuft, then DONE.\n"
+                                    "New farm: start over (it asks first), tall or wide.";
 #elif defined(PT_CAGE)   /* pocket-cage: the seed cup, the water dish and the cover in place of the feeding, the light and the sponge */
 #if defined(PT_TABLET) || defined(PT_MENU_QUIT)
     static const char *const L[] = { "Seed", "Water", "Cover", "Keeper", "Shop", "Scissors", "Help", "Quit", "Close" };
@@ -335,6 +338,15 @@ static void android_menu(void) {
     case M_SPONGE: android_pick_tool(TOOL_SPONGE, "sponge"); break;
     case M_SCISSORS: android_pick_tool(TOOL_SCISSORS, "scissors"); break;
     case M_HELP: android_help(); break;
+#ifdef PT_ANTS
+    case M_NEWFARM:                                  /* the START OVER? prompt, as the sim's X: RESET THIS FARM or ERASE EVERYTHING,
+                                                        each asked again; a new farm opens on WELCOME, TALL or WIDE */
+        android_close_pages(); selected_fish = -1; if (tank.tool != TOOL_HAND) tank_set_tool(&tank, TOOL_HAND);
+        render_reset_open(RESET_PG_CHOOSE);
+        confirm_view = true; confirm_ms = SDL_GetTicks();
+        printf("menu: new farm - the START OVER? prompt\n");
+        break;
+#endif
     case M_QUIT: { SDL_Event q; SDL_zero(q); q.type = SDL_EVENT_QUIT; SDL_PushEvent(&q); printf("menu: quit\n"); break; }   /* the loop saves, then stops */
     default: break;
     }

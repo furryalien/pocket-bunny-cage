@@ -846,6 +846,7 @@ static const struct { const char *tank, *farm; } PHRASES[] = {
     { "GET HELP AT", "GET HELP ON" }, { "POCKETANK.COM/HELP", "THE ANT FARM'S GITHUB" }, { "FROM POCKETANK.COM/INSTALL", "WITH ITS INSTALLER" },
     { "REINSTALL AT POCKETANK.COM", "REINSTALL POCKET ANT FARM" }, { "POCKET TANK", "POCKET ANT FARM" },
     { "NEW FRY", "NEW ANT" },   /* (the label keeps its 7 letters: NEW YOUNG ANT ran into the badges beside it) */
+    { "START OVER WITH TWO FRY", "START OVER WITH TWO ANTS" },   /* (the reset prompt's line: TWO YOUNG ANTS ran past its box) */
     /* side by side */
     { "THE TANKS DRIFTED", "THE FARMS MOVED APART" }, { "FAR WATERS", "FAR AWAY" },
     /* the new traits (tank.c's mutations), said of an ant */

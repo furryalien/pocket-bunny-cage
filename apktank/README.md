@@ -15,7 +15,8 @@ It also holds the WIDE farm, lying down, 720 tall at four widths
 the save: the activity loads that shape's libraries and holds the screen that
 way up, and a new farm's WELCOME page asks TALL or WIDE. Picking the other
 restarts the app in it (`RelaunchActivity`, a process of its own) on a new
-farm. See docs/ANT_PLAN.md.
+farm. Menu > New farm opens the START OVER? prompt, so a farm can be started
+over (and its shape chosen again) from the app. See docs/ANT_PLAN.md.
 
 What the sim prints goes to logcat as well as its log file:
 `adb logcat -s pocket-ant-farm` (the first lines name the renderer). If a device

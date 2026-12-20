@@ -321,6 +321,8 @@ int selftest_ants(void) {
             T.fish[0].ms_bits = m0; T.tank_ms_bits = t0; T.tank_ms_seen = s0;
         }
         printf("selftest-ants: the species: nine, named (WOOD ANT, WEAVER, FIRE ANT ...)\n"); }
+    /* THE START OVER? PROMPT in the farm's words (Android's Menu > New farm opens it): every line inside its panel */
+    ACHECK(render_reset_text_fits(), "a line of the START OVER? prompt, said of the farm, is wider than its panel or button");
     {   /* THE SHOP: the farm's catalogue; the pebble heaved */
         int area, page, row;
         ACHECK(strcmp(cage_item(2)->name, "TWIG") == 0 && cage_item(5) == NULL, "the castle is %s, the shrimp %s", cage_item(2)->name, cage_item(5) ? "sold" : "not sold");

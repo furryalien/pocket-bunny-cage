@@ -186,6 +186,10 @@ page (first start, and after RESET or ERASE EVERYTHING) and never again.
   `RelaunchActivity`, in a process of its own, ends the farm's process (a loaded library cannot be swapped) and starts
   the farm again; `farm_new`, read once, makes it a new farm (an intent extra would come back on a restore from
   Recents). Tried on an Android 15 emulator: tall to wide, wide to tall, and a wide farm reopened wide, not new.
+- **Menu > New farm** (Android): the START OVER? prompt, as the sim's X and the boards' BOOT + tap - RESET THIS FARM
+  (sugar cubes kept) or ERASE EVERYTHING, each asked again; the new farm's WELCOME page asks TALL or WIDE. Tried on
+  the emulator from the menu to a new wide farm. `--selftest-ants` checks the prompt's lines fit in the farm's words
+  (START OVER WITH TWO YOUNG ANTS ran past its box: it says TWO ANTS).
 - The ESP32 boards have one world each.
 
 ### Phase 2: the colony grows

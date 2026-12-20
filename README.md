@@ -43,7 +43,9 @@ There are no pocket-ant-farm releases yet: build it from this repo.
 A new farm opens with a short setup. First, **tall or wide**: a portrait farm
 that stands up on a phone or tablet, or a landscape one that lies along the
 screen (picking the other restarts the app in it, on a new farm).
-The farm keeps its shape for life. Then pick where the entrance goes, and name
+The farm keeps its shape for life; to change it, start a new farm (on a phone
+Menu > New farm, on the desktop X, then RESET THIS FARM). Then pick where the
+entrance goes, and name
 your two young ants and their colours. After that:
 
 - **Feed:** tap the honey cap for a fresh drop. **Water:** tap the water tube.
