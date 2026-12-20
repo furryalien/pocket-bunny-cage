@@ -4635,7 +4635,11 @@ static void sim_present(void) {
 static void sim_cage_path(char *p, size_t n) {
     const char *sv = getenv("POCKET_TANK_SAVE");
     if (sv) snprintf(p, n, "%s.cage", sv);
+#ifdef PT_ANTS
+    else snprintf(p, n, "%s/.cache/" PT_APP_DIR "/farm.dat", getenv("HOME") ? getenv("HOME") : ".");   /* (pocket-ant-farm: the farm's) */
+#else
     else snprintf(p, n, "%s/.cache/" PT_APP_DIR "/cage.dat", getenv("HOME") ? getenv("HOME") : ".");
+#endif
 }
 static void sim_cage_load(void) {
     char p[600]; sim_cage_path(p, sizeof p);
@@ -4651,6 +4655,78 @@ static void sim_cage_save(void) {
     const bool ok = fwrite(b, 1, (size_t)cage_state_size(), f) == (size_t)cage_state_size();
     if (fclose(f) == 0 && ok) rename(tmp, p); else remove(tmp);
 }
+
+#ifdef PT_ANTS
+#include "antfarm.h"
+#endif
+#ifdef PT_SHAPE_SWITCH
+/* THE FARM'S SHAPE (pocket-ant-farm, 2026-12-19): a farm is TALL or WIDE, and the two are two builds side by side - the
+ * TWIN: X-tall / X-wide, X / X-wide (antsim-tall / antsim-wide, antsim-w3tank / antsim-w3tank-wide, an installed
+ * pocket-ant-farm / pocket-ant-farm-wide). The farm's shape is kept in farm_shape beside the save; a start in the other
+ * shape's build starts the twin at once (PT_FARM_HOP: once, never back and forth), and a new farm's WELCOME page offers
+ * the other shape while the twin is there (antfarm.h ants_shape_pick): picked, it is kept and the twin starts with
+ * --new-farm, a fresh pair laid out in its own world.
+ * ANDROID: the twin is the other shape's libraries in the same APK. PocketTankActivity reads farm_shape and loads the
+ * kept shape's (libmain_<h>.so tall, libmain_w<w>.so wide), so the start never hops; PT_FARM_TWIN (android_main.c, from
+ * the activity's --farm-twin) says the other shape's are there, and a pick restarts the app in them
+ * (android_farm_hop) with --new-farm */
+#include <sys/stat.h>
+static char s_twin[700];
+#ifdef __ANDROID__
+extern bool android_farm_hop(bool new_farm);   /* android_main.c: the app restarts in the kept shape's libraries */
+#endif
+static void sim_shape_path(char *p, size_t n) {
+    const char *sv = getenv("POCKET_TANK_SAVE");
+    if (sv) snprintf(p, n, "%s.shape", sv);
+    else snprintf(p, n, "%s/.cache/" PT_APP_DIR "/farm_shape", getenv("HOME") ? getenv("HOME") : ".");
+}
+static int sim_shape_read(void) {                /* 1 wide, 0 tall, -1 none kept */
+    char p[600], b[8] = { 0 }; sim_shape_path(p, sizeof p);
+    FILE *f = fopen(p, "rb"); if (!f) return -1;
+    const size_t n = fread(b, 1, sizeof b - 1, f); fclose(f);
+    return n >= 4 && !strncmp(b, "wide", 4) ? 1 : n >= 4 && !strncmp(b, "tall", 4) ? 0 : -1;
+}
+static void sim_shape_write(bool wide) {
+    char p[600], tmp[610]; sim_shape_path(p, sizeof p); snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    { char d[600]; snprintf(d, sizeof d, "%s", p); char *sl = strrchr(d, '/'); if (sl) { *sl = 0; mkdir(d, 0755); } }
+    FILE *f = fopen(tmp, "wb"); if (!f) return;
+    const bool ok = fputs(wide ? "wide\n" : "tall\n", f) >= 0;
+    if (fclose(f) == 0 && ok) rename(tmp, p); else remove(tmp);
+}
+#ifndef __ANDROID__
+static bool sim_twin_find(const char *argv0) {
+    char self[600] = "";
+    if (argv0 && strchr(argv0, '/')) snprintf(self, sizeof self, "%s", argv0);
+#ifdef __linux__
+    else { const ssize_t r = readlink("/proc/self/exe", self, sizeof self - 1); self[r > 0 ? r : 0] = 0; }
+#endif
+    s_twin[0] = 0;
+    if (!self[0]) return false;
+    const char *base = strrchr(self, '/'); base = base ? base + 1 : self;
+    const int dl = (int)(base - self), bl = (int)strlen(base);
+    char cand[2][700]; int nc = 0;
+    if (bl > 5 && !strcmp(base + bl - 5, "-wide")) {                 /* wide: its tall, X-tall or X */
+        snprintf(cand[nc++], sizeof cand[0], "%.*s%.*s-tall", dl, self, bl - 5, base);
+        snprintf(cand[nc++], sizeof cand[0], "%.*s%.*s", dl, self, bl - 5, base);
+    } else if (bl > 5 && !strcmp(base + bl - 5, "-tall"))
+        snprintf(cand[nc++], sizeof cand[0], "%.*s%.*s-wide", dl, self, bl - 5, base);
+    else snprintf(cand[nc++], sizeof cand[0], "%.*s%s-wide", dl, self, base);
+    for (int i = 0; i < nc; i++) if (access(cand[i], X_OK) == 0) { snprintf(s_twin, sizeof s_twin, "%s", cand[i]); return true; }
+    return false;
+}
+static void sim_twin_start(int argc, char **argv, bool new_farm) {
+    char *av[64]; int n = 0; av[n++] = s_twin;
+    for (int a = 1; a < argc && n < 62; a++) if (strcmp(argv[a], "--new-farm")) av[n++] = argv[a];
+    if (new_farm) av[n++] = (char *)"--new-farm";
+    av[n] = NULL;
+    setenv("PT_FARM_HOP", "1", 1);
+    fflush(stdout);
+    execv(s_twin, av);
+    printf("farm shape: %s did not start - the farm stays here\n", s_twin);
+    unsetenv("PT_FARM_HOP");
+}
+#endif   /* !__ANDROID__ */
+#endif
 
 static void frame_cb(void) {
     if (s_canvas_flipped) sim_flip_canvas();
@@ -26531,6 +26607,8 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--selftest-upgrade-042") == 0) { extern int selftest_upgrade042(void); return selftest_upgrade042(); }   /* selftest_upgrade042.c (0.4.3 release prep) */
         if (strcmp(argv[a], "--selftest-move") == 0) { extern int selftest_move(void); return selftest_move(); }   /* selftest_move.c (0.4.2, THE TRAVEL BOWL) */
         if (strcmp(argv[a], "--selftest-cage") == 0) { extern int selftest_cage(void); return selftest_cage(); }   /* selftest_cage.c (pocket-cage: THE BIRD CAGE) */
+        if (strcmp(argv[a], "--ants-words") == 0 && a + 1 < argc) { extern int ants_words(const char *); return ants_words(argv[a + 1]); }   /* pocket-ant-farm: the words audit */
+        if (strcmp(argv[a], "--selftest-ants") == 0) { extern int selftest_ants(void); return selftest_ants(); }   /* selftest_ants.c (pocket-ant-farm: THE ANT FARM) */
         if (strcmp(argv[a], "--selftest-home") == 0) { extern int selftest_home(void); return selftest_home(); }   /* selftest_home.c (0.4.2, A HARD BOOT LOADS THE MAIN TANK) */
         if (strcmp(argv[a], "--selftest-xtclock") == 0) { extern int selftest_xtclock(void); return selftest_xtclock(); }   /* selftest_xtclock.c (0.4.2 audit r2, FW2-1) */
         if (strcmp(argv[a], "--selftest-autokeep") == 0) { extern int selftest_autokeep(void); return selftest_autokeep(); }   /* selftest_autokeep.c: THE AUTO-KEEPER (common/autokeep.h) */
@@ -26823,7 +26901,7 @@ int main(int argc, char **argv) {
     tank_entropy = sim_entropy;                       /* fish and tank IDs: the OS (the selftests keep the seeded mix) */
     tank_init(&tank, (uint32_t)SDL_GetTicks() + 7);
     battery_init(&sim_bat, NULL);
-    bool fresh = false, forms = false, creator = false, fullscreen = false;
+    bool fresh = false, forms = false, creator = false, fullscreen = false, new_farm = false;
     int zoom = 1;                                /* the window at N x the glass (whole pixels only; taps divide back) */
     for (int a = 1; a < argc; a++) {
         if (strcmp(argv[a], "--fresh") == 0) fresh = true;
@@ -26834,6 +26912,7 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--zoom") == 0 && a + 1 < argc) zoom = atoi(argv[++a]);
         if (strcmp(argv[a], "--turn") == 0 && a + 1 < argc) { const int q = atoi(argv[++a]); s_turn = q == 1 || q == 3 ? q : 0; }   /* pocket-cage: THE TURN, 0 / 1 / 3 */
         if (strcmp(argv[a], "--fullscreen") == 0) fullscreen = true;
+        if (strcmp(argv[a], "--new-farm") == 0) new_farm = true;     /* pocket-ant-farm: started for a new farm (the shape picked) */
     }
     if (zoom < 1) zoom = 1; if (zoom > 8) zoom = 8;
     if (fresh) {
@@ -26851,7 +26930,37 @@ int main(int argc, char **argv) {
         char p[512]; snprintf(p, sizeof p, "%s/.cache/" PT_APP_DIR "/forms.sav", getenv("HOME") ? getenv("HOME") : ".");
         remove(p); setenv("POCKET_TANK_SAVE", p, 1);
     }
+#ifdef PT_SHAPE_SWITCH
+    if (!forms && !creator) {                  /* THE FARM'S SHAPE: the build the farm's shape names, and the twin offered on a new farm */
+#ifdef __ANDROID__
+        const bool twin = getenv("PT_FARM_TWIN") != NULL, hopped = true;   /* (the activity loaded the kept shape's libraries) */
+        if (twin) snprintf(s_twin, sizeof s_twin, "the %s farm's libraries", ants_shape_wide() ? "tall" : "wide");
+#else
+        const bool twin = sim_twin_find(argv[0]), hopped = getenv("PT_FARM_HOP") != NULL;
+#endif
+        const int kept = sim_shape_read();
+        unsetenv("PT_FARM_HOP");
+        if (kept >= 0 && (kept == 1) != ants_shape_wide()) {
+#ifndef __ANDROID__
+            if (twin && !hopped) { printf("farm shape: this farm is %s - starting %s\n", kept ? "wide" : "tall", s_twin); sim_twin_start(argc, argv, new_farm); }
+            else
+#endif
+            printf("farm shape: this farm is %s, but no %s build is beside this one - it opens %s\n", kept ? "wide" : "tall", kept ? "wide" : "tall", ants_shape_wide() ? "wide" : "tall");
+        } else if (kept < 0) sim_shape_write(ants_shape_wide());
+        ants_shape_offer(twin);
+        printf("farm shape: %s%s%s\n", ants_shape_wide() ? "wide" : "tall", twin ? ", the other shape: " : " (no twin beside it)", twin ? s_twin : "");
+    }
+#else
+    (void)new_farm;
+#endif
+#ifdef PT_ANTS
+    cage_set_on(!getenv("PT_CAGE_OFF"));          /* the farm before the boot: a new pair is named as ants (tank_roster_name), and a
+                                                     saved name is told from its preset's by the farm's names, not the tank's */
+#endif
     progression_boot(&tank);               /* restore, or a new random pair */
+#ifdef PT_ANTS
+    if (new_farm) { progression_reset(&tank, SDL_GetTicks() + 7); printf("a new farm, laid out in this world\n"); }
+#endif
     if (creator) {
         tank.sd_balance = 2500;
         printf("creator (0.4.3): a new tank - the first run opens on BODY, FINS, COLORS, NAME for each fish. Then 2500 sand dollars wait:\n"
@@ -26899,12 +27008,20 @@ int main(int argc, char **argv) {
     {   /* the window's icon (the desktop's taskbar, its title bar): the launcher icon's budgie on its perch before the gold bars
            (tools/make_cage_icon.sh draws the same), not the desktop's blank */
         static uint16_t ic[64 * 64];
+#ifdef PT_ANTS   /* pocket-ant-farm: a wood ant on sand, as the launcher icon (tools/make_ant_icon.sh), no bars */
+        for (int i = 0; i < 64 * 64; i++) ic[i] = i < 64 * 44 ? 0xe6f2 : 0xc5ec;
+        fish_t g; memset(&g, 0, sizeof g);
+        g.shape = 0; g.fins = 0; g.stage = STAGE_ADULT; g.size = g.base_size = 1; g.pattern = 0;
+        g.color = 0x3a2a20; g.accent = 0xf0d080; g.fin = 0x3a2a20;
+        cage_draw_sprite(ic, 64, 64, 64, 32.0f, 44.0f, 2.6f, &g, 1, 0);   /* (its feet on the sand's edge) */
+#else
         for (int i = 0; i < 64 * 64; i++) ic[i] = 0xeed7;
         for (int y = 0; y < 64; y++) for (int x = 6; x < 64; x += 9) ic[y * 64 + x] = 0xbc89;
         fish_t g; memset(&g, 0, sizeof g);
         g.shape = 1; g.fins = 0; g.stage = STAGE_ADULT; g.size = g.base_size = 1; g.pattern = 1;
         g.color = 0x5ab84a; g.accent = 0xf0e050; g.fin = 0x2a5a1e;
         cage_draw_still(ic, 64, 0, 0, 64, 64, 37.0f, 20.0f, 1.33f, &g, 0, 0);
+#endif
         SDL_Surface *sf = SDL_CreateSurfaceFrom(64, 64, SDL_PIXELFORMAT_RGB565, ic, 64 * 2);
         if (sf) { SDL_SetWindowIcon(s_win, sf); SDL_DestroySurface(sf); }
     }
@@ -26920,6 +27037,9 @@ int main(int argc, char **argv) {
 #endif
     cage_set_on(!getenv("PT_CAGE_OFF"));          /* pocket-cage: the window shows the cage (PT_CAGE_OFF=1: the tank, as upstream) */
     if (cage_on()) sim_cage_load();
+#ifdef PT_ANTS
+    if (new_farm) ants_new_farm();               /* (its soil undug, the old farm's chores gone) */
+#endif
     if (fullscreen) {                            /* the biggest whole-pixel zoom the desktop fits (an explicit --zoom only ever shrinks it) */
         s_full_zoom = zoom > 1 ? zoom : 0;
         SDL_SetWindowFullscreen(s_win, true);
@@ -27132,7 +27252,11 @@ int main(int argc, char **argv) {
                 else if (h) {
                     confirm_view = false;
                     if (h > 0) { progression_reset(&tank, SDL_GetTicks() + 7); selected_fish = -1; notice_sync(&tank);
-                                 printf("RESET: a fresh tank\n"); print_roster(&tank); setup_begin(&tank); }
+                                 printf("RESET: a fresh tank\n"); print_roster(&tank); setup_begin(&tank);
+#ifdef PT_ANTS
+                                 ants_new_farm();                 /* pocket-ant-farm: a new farm's soil */
+#endif
+                    }
                     else printf("reset prompt: NO, tank kept\n");
                 }
             }
@@ -27381,6 +27505,9 @@ int main(int argc, char **argv) {
                     printf("ERASE EVERYTHING: a new board - one tank, %d sand dollars, %d on the shelf, the Wi-Fi %s\n", (int)tank.sd_balance, shelf_count(),
                            h == RESET_ANS_ERASE_WIFI ? "forgotten" : "kept");
                     print_roster(&tank); setup_begin(&tank);
+#ifdef PT_ANTS
+                    ants_new_farm();
+#endif
                 } else { render_reset_open(RESET_PG_REFUSED); confirm_view = true; confirm_ms = now_ms; printf("ERASE EVERYTHING: refused by the store - nothing erased\n"); }
             }
         }
@@ -27533,6 +27660,18 @@ int main(int argc, char **argv) {
                    tank.veg_growth[0], tank.veg_growth[1], tank.veg_growth[2]);
         }
         gdown = k[SDL_SCANCODE_G];
+#ifdef PT_SHAPE_SWITCH
+        { const int w = ants_shape_take();   /* THE FARM'S SHAPE picked on the WELCOME page: kept, and the twin starts on a new farm */
+          if (w >= 0 && s_twin[0]) { sim_shape_write(w == 1); progression_save(&tank); printf("farm shape: %s picked - starting %s\n", w ? "wide" : "tall", s_twin);
+#ifdef __ANDROID__
+                                     if (android_farm_hop(true)) return 0;   /* (the app restarts in them; this process is ended) */
+                                     printf("farm shape: the app did not restart - the farm stays %s\n", ants_shape_wide() ? "wide" : "tall");
+                                     sim_shape_write(ants_shape_wide()); } }
+#else
+                                     SDL_Quit(); sim_twin_start(argc, argv, true);
+                                     sim_shape_write(ants_shape_wide()); return 1; } }   /* (the twin did not start, and SDL is gone: out, the farm as it was) */
+#endif
+#endif
         if (k[SDL_SCANCODE_Q] || k[SDL_SCANCODE_ESCAPE] || quit) { progression_save(&tank); sim_cage_save(); break; }
         if (k[SDL_SCANCODE_F] && !fdown) tank_feed(&tank, (float)mx, 3);
         if (k[SDL_SCANCODE_N] && !ndown) tank_toggle_light(&tank);

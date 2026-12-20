@@ -6,6 +6,12 @@
 #include "cage.h"         /* pocket-cage: THE BIRD CAGE */
 #ifdef PT_CAGE
 #include "cage_icons.h"   /* (the cage's own badge pictures) */
+#ifdef PT_ANTS
+#include "ant_icons.h"    /* pocket-ant-farm: the farm's own pictures in the cage's places (tools/gen_ant_art.py) */
+#define CAGE_ICON(n) (&ant_icon_##n)
+#else
+#define CAGE_ICON(n) (&cage_icon_##n)
+#endif
 #endif
 #ifdef TANK_P4                                    /* THE BIG SCREENS' PAGES (render_big.c, included at this file's end): the keeper page's own
                                                      public names are that file's there; the small page keeps them as <name>_small */
@@ -11058,19 +11064,19 @@ static void px565_blend(ctx_t *c, int x, int y, uint16_t v, int a) {
 #ifdef PT_CAGE
 static const icon_t *cage_pic(const icon_t *ic) {
     static const icon_t *const SWAP[][2] = {
-        { &icon_ms_sand_dollar, &cage_icon_ms_sand_dollar }, { &icon_foot_sand_dollar, &cage_icon_foot_sand_dollar },
-        { &icon_shop_sand_dollar_64, &cage_icon_shop_sand_dollar_64 }, { &icon_shop_sand_dollar_16, &cage_icon_shop_sand_dollar_16 },
-        { &icon_ms_first_meal, &cage_icon_ms_first_meal }, { &icon_ms_first_hold_approach, &cage_icon_ms_first_hold_approach },
-        { &icon_ms_first_seagrass, &cage_icon_ms_first_seagrass }, { &icon_ms_first_bubbles, &cage_icon_ms_first_splash },
-        { &icon_ms_first_follow, &cage_icon_ms_first_follow }, { &icon_ms_first_dart, &cage_icon_ms_first_dart },
-        { &icon_ms_first_feeding, &cage_icon_ms_first_feeding }, { &icon_ms_first_trimming, &cage_icon_ms_first_trimming },
-        { &icon_ms_first_glass_cleaning, &cage_icon_ms_first_glass_cleaning }, { &icon_ms_first_quiet_night, &cage_icon_ms_first_quiet_night },
-        { &icon_ms_first_play_session, &cage_icon_ms_first_play_session }, { &icon_ms_tank_changed_someone, &cage_icon_ms_tank_changed_someone },
-        { &icon_ms_first_reef, &cage_icon_ms_first_reef }, { &icon_ms_first_sale, &cage_icon_ms_first_sale },
-        { &icon_ms_seahorse_fed, &cage_icon_ms_seahorse_fed }, { &icon_foot_my_tanks, &cage_icon_foot_my_tanks },
-        { &icon_settings_link, &cage_icon_settings_link }, { &icon_tool_give, &cage_icon_tool_give },
-        { &icon_tool_breed, &cage_icon_tool_breed }, { &icon_shop_breed, &cage_icon_shop_breed },
-        { &icon_snail_upright, &cage_icon_snail_upright },
+        { &icon_ms_sand_dollar, CAGE_ICON(ms_sand_dollar) }, { &icon_foot_sand_dollar, CAGE_ICON(foot_sand_dollar) },
+        { &icon_shop_sand_dollar_64, CAGE_ICON(shop_sand_dollar_64) }, { &icon_shop_sand_dollar_16, CAGE_ICON(shop_sand_dollar_16) },
+        { &icon_ms_first_meal, CAGE_ICON(ms_first_meal) }, { &icon_ms_first_hold_approach, CAGE_ICON(ms_first_hold_approach) },
+        { &icon_ms_first_seagrass, CAGE_ICON(ms_first_seagrass) }, { &icon_ms_first_bubbles, CAGE_ICON(ms_first_splash) },
+        { &icon_ms_first_follow, CAGE_ICON(ms_first_follow) }, { &icon_ms_first_dart, CAGE_ICON(ms_first_dart) },
+        { &icon_ms_first_feeding, CAGE_ICON(ms_first_feeding) }, { &icon_ms_first_trimming, CAGE_ICON(ms_first_trimming) },
+        { &icon_ms_first_glass_cleaning, CAGE_ICON(ms_first_glass_cleaning) }, { &icon_ms_first_quiet_night, CAGE_ICON(ms_first_quiet_night) },
+        { &icon_ms_first_play_session, CAGE_ICON(ms_first_play_session) }, { &icon_ms_tank_changed_someone, CAGE_ICON(ms_tank_changed_someone) },
+        { &icon_ms_first_reef, CAGE_ICON(ms_first_reef) }, { &icon_ms_first_sale, CAGE_ICON(ms_first_sale) },
+        { &icon_ms_seahorse_fed, CAGE_ICON(ms_seahorse_fed) }, { &icon_foot_my_tanks, CAGE_ICON(foot_my_tanks) },
+        { &icon_settings_link, CAGE_ICON(settings_link) }, { &icon_tool_give, CAGE_ICON(tool_give) },
+        { &icon_tool_breed, CAGE_ICON(tool_breed) }, { &icon_shop_breed, CAGE_ICON(shop_breed) },
+        { &icon_snail_upright, CAGE_ICON(snail_upright) },
     };
     if (!ic || !cage_on()) return ic;
     for (unsigned k = 0; k < sizeof SWAP / sizeof *SWAP; k++) if (SWAP[k][0] == ic) return SWAP[k][1];
@@ -11147,12 +11153,12 @@ static const icon_t *vicon_icon(const vicon_t *ic, int s) {   /* s: the scale in
 #ifdef PT_CAGE
     if (cage_on() && s >= 2 && s <= 4) {      /* the card's poles as birds (pocket-cage): 16, 24 and 32 px, drawn by tools/gen_cage_art.py */
         static const struct { const vicon_t *v; const icon_t *b[3]; } POLE[] = {
-            { &vicon_shy,      { &cage_icon_vi_shy_16,      &cage_icon_vi_shy_24,      &cage_icon_vi_shy_32 } },
-            { &vicon_bold,     { &cage_icon_vi_bold_16,     &cage_icon_vi_bold_24,     &cage_icon_vi_bold_32 } },
-            { &vicon_solo,     { &cage_icon_vi_solo_16,     &cage_icon_vi_solo_24,     &cage_icon_vi_solo_32 } },
-            { &vicon_social,   { &cage_icon_vi_social_16,   &cage_icon_vi_social_24,   &cage_icon_vi_social_32 } },
-            { &vicon_cautious, { &cage_icon_vi_cautious_16, &cage_icon_vi_cautious_24, &cage_icon_vi_cautious_32 } },
-            { &vicon_curious,  { &cage_icon_vi_curious_16,  &cage_icon_vi_curious_24,  &cage_icon_vi_curious_32 } },
+            { &vicon_shy,      { CAGE_ICON(vi_shy_16),      CAGE_ICON(vi_shy_24),      CAGE_ICON(vi_shy_32) } },
+            { &vicon_bold,     { CAGE_ICON(vi_bold_16),     CAGE_ICON(vi_bold_24),     CAGE_ICON(vi_bold_32) } },
+            { &vicon_solo,     { CAGE_ICON(vi_solo_16),     CAGE_ICON(vi_solo_24),     CAGE_ICON(vi_solo_32) } },
+            { &vicon_social,   { CAGE_ICON(vi_social_16),   CAGE_ICON(vi_social_24),   CAGE_ICON(vi_social_32) } },
+            { &vicon_cautious, { CAGE_ICON(vi_cautious_16), CAGE_ICON(vi_cautious_24), CAGE_ICON(vi_cautious_32) } },
+            { &vicon_curious,  { CAGE_ICON(vi_curious_16),  CAGE_ICON(vi_curious_24),  CAGE_ICON(vi_curious_32) } },
         };
         for (unsigned k = 0; k < sizeof POLE / sizeof *POLE; k++) if (POLE[k].v == ic) return POLE[k].b[s - 2];
     }
@@ -13787,7 +13793,7 @@ static const badge_t FISH_BADGES[6] = {
 /* a bird's badge picture: the tank's, but the bubbles' is a splash at the water dish in the cage (pocket-cage) */
 static const icon_t *fish_badge_icon(int k) {
 #ifdef PT_CAGE
-    if (cage_on() && FISH_BADGES[k].bit == MS_FIRST_BUBBLES) return &cage_icon_ms_first_splash;
+    if (cage_on() && FISH_BADGES[k].bit == MS_FIRST_BUBBLES) return CAGE_ICON(ms_first_splash);
 #endif
     return FISH_BADGES[k].icon;
 }
@@ -14764,6 +14770,22 @@ static void blit_icon_scaled(ctx_t *c, int x, int y, const icon_t *ic, int s, bo
 }
 /* a tiny fish glyph facing right (the growth and population strips) */
 static void fish_glyph(ctx_t *c, float cx, float cy, float r, uint32_t rgb) {
+#ifdef PT_ANTS
+    if (cage_on()) {        /* pocket-ant-farm: a tiny ant facing right - its gaster, its waist, its head, legs and a feeler */
+        fill_ellipse(c, cx - r * 1.35f, cy + r * 0.05f, r * 1.05f, r * 0.78f, rgb, 255);
+        fill_ellipse(c, cx - r * 0.05f, cy, r * 0.55f, r * 0.42f, rgb, 255);
+        fill_ellipse(c, cx + r * 0.95f, cy - r * 0.1f, r * 0.6f, r * 0.55f, rgb, 255);
+        const float w = fmaxf(0.6f, r * 0.16f);
+        for (int k = -1; k <= 1; k++) {     /* the legs: three, down and out from the waist */
+            const float x0 = cx + k * r * 0.35f, x1 = cx + k * r * 0.85f;
+            float lx[4] = { x0 - w, x0 + w, x1 + w, x1 - w }, ly[4] = { cy, cy, cy + r * 1.15f, cy + r * 1.15f };
+            fill_poly(c, lx, ly, 4, rgb);
+        }
+        float ax[4] = { cx + r * 1.2f - w, cx + r * 1.2f + w, cx + r * 2.1f + w, cx + r * 2.1f - w }, ay[4] = { cy - r * 0.5f, cy - r * 0.5f, cy - r * 1.3f, cy - r * 1.3f };
+        fill_poly(c, ax, ay, 4, rgb);
+        return;
+    }
+#endif
 #ifdef PT_CAGE
     if (cage_on()) {        /* a tiny bird facing right: its body, its head up front, its tail down behind, a beak */
         fill_ellipse(c, cx - r * 0.3f, cy + r * 0.1f, r * 1.25f, r * 0.85f, rgb, 255);

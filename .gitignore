@@ -44,3 +44,8 @@ sim/build-arm*/
 sim/cagesim
 sim/cagesim-*
 sim/build*-cage/
+
+# pocket-ant-farm: make ANTS=1
+sim/antsim
+sim/antsim-*
+sim/build*-ants/

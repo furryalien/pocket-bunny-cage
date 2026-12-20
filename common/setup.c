@@ -1,6 +1,9 @@
 /* setup.c — first-run setup flow (see setup.h). */
 #include "collection.h"
 #include "setup.h"
+#ifdef PT_ANTS
+#include "antfarm.h"   /* pocket-ant-farm: the farm's shape on the WELCOME page */
+#endif
 #include "cage.h"
 #include "sdgift.h"
 #include "tank_events.h"
@@ -1001,6 +1004,24 @@ void setup_evo_bands_draw(const tank_t *t, uint16_t *fb, int stride, double cloc
     evo_sounds(t, &pg);
     render_evo_bands(t, fb, stride, clock, &pg);
 }
+#ifdef PT_ANTS
+/* pocket-ant-farm: THE FARM'S SHAPE on a new farm's WELCOME page - TALL | WIDE over its NEXT, the farm's own lit; a tap
+ * on the other asks the platform for the other build (antfarm.h ants_shape_pick). Only while the platform can start it */
+#define SHAPE_Y      (SETUP_Y + 216)
+#define SHAPE_H      36
+#define SHAPE_W      110
+#define SHAPE_X(w)   ((w) ? PAGE_W / 2 + 8 : PAGE_W / 2 - 8 - SHAPE_W)
+static bool shape_shown(void) { return s_active && s_page == SETUP_PG_WELCOME && !s_birth && !s_lab && ants_shape_offered(); }
+static int shape_hit(float x, float y) {                /* page coordinates: 0 TALL, 1 WIDE, -1 neither */
+    for (int w = 0; w < 2; w++) if (in_box(x, y, SHAPE_X(w), SHAPE_Y, SHAPE_W, SHAPE_H, 6)) return w;
+    return -1;
+}
+bool setup_shape_spot(bool wide, float *x, float *y) {
+    if (!shape_shown()) return false;
+    *x = PAGE_X + SHAPE_X(wide) + SHAPE_W / 2.0f; *y = PAGE_Y + SHAPE_Y + SHAPE_H / 2.0f;
+    return true;
+}
+#endif
 int setup_hit(float x, float y) {
     if (!s_active) return 0;
     x -= PAGE_X; y -= PAGE_Y;                           /* the page's own coordinates (render.h) */
@@ -1250,6 +1271,9 @@ static void setup_touch_in(tank_t *t, float x, float y, bool down) {
         if (page_is_name() && !s_kbd) wheel_press(t, &NAME_WHEEL, x, h);   /* a letter picked on touch (the drag turns it), or held */
         else s_wh = 0;
         s_st_press = page_is_stretch() && h == SETUP_HIT_STAGE; s_st_axis = 0;
+#ifdef PT_ANTS
+        if (shape_shown() && !h) { const int w = shape_hit(x - PAGE_X, y - PAGE_Y); if (w >= 0 && (w == 1) != ants_shape_wide()) { ants_shape_pick(w == 1); tank_emit(TEV_CONFIRM, -1); } }
+#endif
         if (s_page == SETUP_PG_BUBBLES && !h && y - PAGE_Y > SETUP_TOP_BTN_Y + SETUP_BTN_H + 8) {
             bubbles_to(t, x); s_spun = true;                /* the column comes to the finger */
         }
@@ -1982,6 +2006,16 @@ static void render_setup_in(const tank_t *t, uint16_t *fb, int stride, double cl
             "EACH ONE THINKS FOR ITSELF.",
             "FIRST, LET'S MEET THEM.",
         };
+#ifdef PT_ANTS
+        if (shape_shown()) {                            /* the first four lines, and the farm's shape in place of the fifth */
+            lines_c(fb, stride, SETUP_Y + 96, 24, C_CAPT, ls, 4);
+            text_c(fb, stride, CX, SETUP_Y + 196, 2, C_TEXT, "A TALL FARM OR A WIDE ONE?");
+            for (int w = 0; w < 2; w++) {
+                const bool lit = (w == 1) == ants_shape_wide();
+                render_button(fb, stride, SHAPE_X(w), SHAPE_Y, SHAPE_W, SHAPE_H, lit ? 0x2f7d8a : C_INNER, lit ? C_TEXT : C_EDGE, w ? "WIDE" : "TALL", 2);
+            }
+        } else
+#endif
         lines_c(fb, stride, SETUP_Y + 96, 24, C_CAPT, ls, 5);
         render_button(fb, stride, SETUP_MID_X, SETUP_BTN_Y, SETUP_BTN_W, SETUP_BTN_H, C_INNER, C_EDGE, "NEXT", 2);
         dots(fb, stride, SETUP_Y + SETUP_H - 8);

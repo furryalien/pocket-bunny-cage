@@ -112,6 +112,16 @@ void passport_home_waters(uint32_t home_tank, char *out, int cap) {
         "TREETOPS","BRANCHES","BRAMBLES","HEATH","MOOR","PRAIRIE","PLAINS","STEPPE","SAVANNA","JUNGLE","CANOPY","SKY","CLOUDS","HEIGHTS","PEAKS","HIGHLANDS","UPLANDS",
         "ORANGERY","GREENHOUSE","COTTAGE","LANE","PARK","SQUARE","COMMON","MILL","VINEYARD","TERRACE","SPINNEY" };
     if (cap <= 0) return;
+#ifdef PT_ANTS   /* pocket-ant-farm: an ant's home is a colony's, said of soil and hills */
+    static const char *const AP[64] = { "HILL","MOUND","NEST","BURROW","HOLLOW","MEADOW","GARDEN","FIELD","GLEN","VALLEY","HEATH","MOOR","PRAIRIE","DUNES","SANDS","BANK",
+        "RIDGE","KNOLL","HEDGE","THICKET","GROVE","WOODS","ORCHARD","COPSE","DELL","FARM","BARN","PATH","LANE","PARK","COMMON","STUMP",
+        "LOG","ROOTS","STONES","PEBBLES","CLOVER","MOSS","FERNS","BRAMBLES","TUSSOCK","LAWN","BORDER","ROCKERY","WALL","STEPS","PATIO","PLOT",
+        "ALLOTMENT","VINEYARD","TERRACE","SPINNEY","DIGS","DEPTHS","TUNNELS","CELLAR","HEAP","CAIRN","QUARRY","CANYON","MESA","PLAINS","STEPPE","SAVANNA" };
+    if (cage_on() && cap > 0 && home_tank) {
+        uint32_t h = home_tank * 0x9e3779b1u; h ^= h >> 15; h *= 0x85ebca77u; h ^= h >> 13;
+        snprintf(out, (size_t)cap, "%s %s", CA[h & 63], AP[(h >> 6) & 63]); return;
+    }
+#endif
 #ifdef PT_CAGE
     const bool cage = cage_on();
 #else

@@ -1212,6 +1212,17 @@ const char *const *progression_sd_earn_lines(void) {
 #ifdef PT_CAGE
     if (cage_on()) {        /* the cage's ways: no algae, no seahorse, no crab in it (pocket-cage, 2026-12-15) */
         static char cl[5][30]; static const char *cp[6]; static bool cmade;
+#ifdef PT_ANTS
+        if (!cmade) {       /* pocket-ant-farm: the farm's (2026-12-19) */
+            snprintf(cl[0], 30, "+%d  EACH ANT YOU FEED", SD_MEAL);
+            snprintf(cl[1], 30, "+%d/%d/%d  AN ANT GROWS UP", SD_STAGE_JUV, SD_STAGE_ADULT, SD_STAGE_ELDER);
+            snprintf(cl[2], 30, "+%d  A YOUNG ANT HATCHES", SD_BIRTH);
+            snprintf(cl[3], 30, "+%d  AN ANT FULLY TRUSTS", SD_TRUST);
+            snprintf(cl[4], 30, "+%d  %d CM OF GRASS CUT", SD_CHORE, SD_TRIM_CM);
+            for (int i = 0; i < 5; i++) cp[i] = cl[i];
+            cp[5] = NULL; cmade = true;
+        }
+#endif
         if (!cmade) {
             snprintf(cl[0], 30, "+%d  EACH BIRD YOU FEED", SD_MEAL);
             snprintf(cl[1], 30, "+%d/%d/%d  A BIRD GROWS UP", SD_STAGE_JUV, SD_STAGE_ADULT, SD_STAGE_ELDER);

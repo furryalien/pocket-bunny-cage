@@ -1,4 +1,4 @@
-# pocket-cage PC simulator (SDL3): pocket-tank's sim, with the cage behind CAGE=1
+# pocket-ant-farm PC simulator (SDL3): pocket-tank's sim, with pocket-cage's cage behind CAGE=1 and the ant farm behind ANTS=1
 #
 # Builds for the host compiler's architecture (Apple Silicon on a current
 # Mac). SDL3 is found with pkg-config (macOS: `brew install sdl3 pkgconf`).
@@ -55,6 +55,23 @@ endif
 # `make CAGE=1` (pocket-cage, 2026-12-13): the bird cage (-DPT_CAGE), on top of any build above - `make CAGE=1`,
 # `make CAGE=1 W3TANK=1` - as ./cagesim, ./cagesim-w3tank ... in its own build directory (build-cage, ...).
 # Without CAGE the tank builds as upstream's, so pocket-tank's self-tests keep running while the cage grows.
+# `make ANTS=1` (pocket-ant-farm, 2026-12-19): THE ANT FARM - the cage's build (its hooks, the tall world, the turn) with
+# -DPT_ANTS, which draws and lives in an ant farm instead of the cage (common/antfarm.c in place of cage.c), as ./antsim,
+# ./antsim-tall (ANTS=1 TALL=1), ./antsim-w3tank ... in build*-ants/.
+# `make ANTS=1 WIDE=1` (2026-12-19): THE WIDE FARM - a landscape farm in the P4's 640 x 400 world (16:10, the tall world
+# laid down), as ./antsim-wide; `make ANTS=1 W3TANK=1 WIDE=1`: the tablet's 1152 x 720, as ./antsim-w3tank-wide. A tall
+# build and its wide twin side by side (antsim-tall / antsim-wide, antsim-w3tank / antsim-w3tank-wide) let a new farm
+# pick its shape on the WELCOME page (-DPT_SHAPE_SWITCH; sim/main.c: the twin).
+ifdef ANTS
+CAGE    := 1
+ifdef WIDE
+ifndef W3TANK
+BUILD   := build-wide
+OUT     := fishsim-wide
+ROUNDF  := -DTANK_P4
+endif
+endif
+endif
 ifdef CAGE
 BUILD   := $(BUILD)-cage
 OUT     := $(patsubst fishsim%,cagesim%,$(OUT))
@@ -62,11 +79,25 @@ ROUNDF  += -DPT_CAGE
 # `make CAGE=1 TALL=1` (./cagesim-tall), and the tablet's `make CAGE=1 W3TANK=1`: THE TALL CAGE - the watch's portrait world,
 # whose pages are laid out for a narrow glass, made as tall as a 16:10 screen held upright: 410 x 656 fills 800 x 1280
 # exactly. CAGE_H=... another height (a phone: 410 x 843 is 1080 x 2220's shape). On a landscape screen the sim turns it.
-ifneq ($(or $(TALL),$(W3TANK)),)
+ifneq ($(and $(or $(TALL),$(W3TANK)),$(if $(WIDE),,1)),)
 ROUNDF  := $(filter-out -DTANK_P4 -DTANK_TAB5 -DTANK_W=%,$(ROUNDF)) -DTANK_WATCH -DTANK_H=$(or $(CAGE_H),656)
 ifdef TALL
 BUILD   := build-tall-cage
 OUT     := cagesim-tall
+endif
+endif
+endif
+ifdef ANTS
+BUILD   := $(subst cage,ants,$(BUILD))
+OUT     := $(subst cagesim,antsim,$(OUT))
+ROUNDF  += -DPT_ANTS
+ifneq ($(or $(TALL),$(WIDE),$(W3TANK)),)
+ROUNDF  += -DPT_SHAPE_SWITCH
+endif
+ifdef WIDE
+ifdef W3TANK
+BUILD   := build-w3tank-wide-ants
+OUT     := antsim-w3tank-wide
 endif
 endif
 endif
@@ -123,6 +154,7 @@ APP_SRCS  += selftest_home.c   # A HARD BOOT LOADS THE MAIN TANK: which tank com
 APP_SRCS  += selftest_pw.c   # (0.4.3 audit r1, reviewer PW: a harness)
 APP_SRCS  += selftest_wifi3.c   # THREE SAVED NETWORKS (0.4.2, common/wifi_nets.h)
 APP_SRCS  += ../common/cage.c ../common/cage_icons.c selftest_cage.c   # pocket-cage: THE BIRD CAGE (PT_CAGE; empty in a tank build)
+APP_SRCS  += ../common/antfarm.c ../common/ant_icons.c selftest_ants.c   # pocket-ant-farm: THE ANT FARM (PT_ANTS: cage.h's calls, the farm's; empty otherwise)
 APP_SRCS  += selftest_ten.c   # TEN FISH on the big screens: the save's fish tail (0.4.3)
 APP_SRCS  += updui_shot.c   # --selftest-updui and --updui-shot: the UPDATES page's two faces, and every state's picture (0.4.2)
 APP_SRCS  += ../common/octopus.c ../common/octo.c   # THE OCTOPUS, a sim prototype (docs/octopus.md): --octopus, --octopus-shot
@@ -138,6 +170,7 @@ SELFTESTS := --selftest-jelly --selftest-jelly-shelf --selftest --selftest-hunge
 SELFTESTS += --selftest-coll-pages
 SELFTESTS += --selftest-vicons --selftest-card2x-taps --selftest-card-golden   # the fish card's code-drawn icons pinned at 1x and 2x; the 2x card's taps; the whole card's golden (0.4.4, vicon_bench.c)
 SELFTESTS += --selftest-coll-lab
+SELFTESTS += --selftest-ants   # THE ANT FARM (common/antfarm.c; passes at once in a build without it)
 SELFTESTS += --selftest-autokeep   # THE AUTO-KEEPER (common/autokeep.h): the touch apps' grass, glass, meals and light
 SELFTESTS += --selftest-oldfish   # the creator leaves old fish exact: roster fish with no values run to the pre-creator hash (0.4.3)
 SELFTESTS += --selftest-evo --selftest-evo-kept --selftest-sparkle --selftest-stretch --selftest-lab   # THE PARAGON (0.4.3): the roll, the family rule, the word, the passport, the gate, the page, the save

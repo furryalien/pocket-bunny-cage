@@ -203,7 +203,14 @@ static const preset_t ROSTER[] = {
 };
 #define ROSTER_N ((int)(sizeof ROSTER / sizeof ROSTER[0]))
 int tank_roster_count(void) { return ROSTER_N; }
-const char *tank_roster_name(int preset) { return preset >= 0 && preset < ROSTER_N ? ROSTER[preset].name : "?"; }
+const char *tank_roster_name(int preset) {
+#ifdef PT_ANTS   /* pocket-ant-farm: the starter names said without the sea (kelp and nori are seaweeds); the model still reads its own
+                    four trained names (model_name), these are only what the keeper sees */
+    static const char *const ANT_NAMES[] = { "mira", "bolt", "fern", "moss", "pip", "sol" };
+    if (cage_on() && preset >= 0 && preset < ROSTER_N && preset < (int)(sizeof ANT_NAMES / sizeof *ANT_NAMES)) return ANT_NAMES[preset];
+#endif
+    return preset >= 0 && preset < ROSTER_N ? ROSTER[preset].name : "?";
+}
 float tank_roster_size(int preset) { return preset >= 0 && preset < ROSTER_N ? ROSTER[preset].size : 1.0f; }
 float tank_roster_turn(int preset) { return preset >= 0 && preset < ROSTER_N ? ROSTER[preset].turn_rate : ROSTER[0].turn_rate; }
 
@@ -545,7 +552,7 @@ void tank_fish_face(fish_t *f) {
 void tank_make_fish(tank_t *t, int slot, int preset, float sociable, float bold, stage_t stage) {
     fish_t *f = &t->fish[slot];
     const preset_t *p = &ROSTER[preset];
-    f->preset = preset; tank_set_name(t, slot, p->name);
+    f->preset = preset; tank_set_name(t, slot, tank_roster_name(preset));
     f->model_name = TRAINED_NAMES[slot % N_TRAINED_NAMES];   /* names carry no signal */
     f->x = tank_randf(t, TANK_FX0 + 90, TANK_FX1 - 90); f->y = tank_randf(t, 80, TANK_BOT - 90);
     f->heading = tank_randf(t, 0, TAU); tank_fish_face(f);

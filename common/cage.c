@@ -5,7 +5,7 @@
  * tablet world. K is the drawing scale: 1 on the watch's 410 px width. */
 #include "cage.h"
 #include "setup.h"
-#ifdef PT_CAGE
+#if defined(PT_CAGE) && !defined(PT_ANTS)   /* (pocket-ant-farm: under PT_ANTS, antfarm.c answers cage.h) */
 
 #include <math.h>
 #include <string.h>
@@ -1484,7 +1484,7 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
     draw_cover();
 }
 
-#else
+#elif !defined(PT_ANTS)
 /* (a tank build: the cage is not there) */
 void cage_set_on(bool on) { (void)on; }
 bool cage_on(void) { return false; }

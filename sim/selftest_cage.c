@@ -33,7 +33,9 @@
 #include "sounds.h"
 #include "backgrounds.h"
 
-#ifndef PT_CAGE
+#if defined(PT_ANTS)
+int selftest_cage(void) { printf("selftest-cage: an ant farm build, no cage (--selftest-ants)\n"); return 0; }
+#elif !defined(PT_CAGE)
 int selftest_cage(void) { printf("selftest-cage: a tank build, no cage\n"); return 0; }
 #else
 

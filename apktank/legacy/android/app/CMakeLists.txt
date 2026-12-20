@@ -66,9 +66,13 @@ endif()
 # letterboxed (8 px down each side) so the cage's top and bottom bars are never cropped.
 # -DPT_CAGE=OFF (gradle -PptTank=1): pocket-tank's wide home tank, as upstream.
 option(PT_CAGE "pocket-cage: the tall bird cage" ON)
+option(PT_ANTS "pocket-ant-farm: the cage's build drawn and lived in as an ant farm" ON)
 set(PT_CAGE_H 720 CACHE STRING "the cage's height in pixels (410 wide)")
 if(PT_CAGE)
     set(_pt_world TANK_WATCH TANK_H=${PT_CAGE_H} PT_CAGE)
+    if(PT_ANTS)
+        list(APPEND _pt_world PT_ANTS)
+    endif()
 else()
     set(_pt_world TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W} PTC_LOGICAL_OVERSCAN)
 endif()

@@ -2,6 +2,8 @@ package org.pockettank.sim;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -18,6 +20,10 @@ import android.widget.TextView;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.ArrayList;
+
 /* The pocket-tank simulator (sim/) in SDL3's activity: libSDL3.so, then
  * libmain.so (apktank/platform/android_main.c + the sim). */
 public class PocketTankActivity extends SDLActivity {
@@ -26,6 +32,57 @@ public class PocketTankActivity extends SDLActivity {
      * phone 880). The tank's build has the one libmain.so. */
     private static String sMain;
 
+    /* pocket-ant-farm: THE FARM'S SHAPE (2026-12-19). A farm is TALL (the libraries above, upright) or WIDE
+     * (libmain_w<width>.so, 720 tall, lying down): the shape is kept in farm_shape beside the save, written by the sim
+     * (sim/main.c PT_SHAPE_SWITCH), and read here before a library is loaded. A pick on a new farm's WELCOME page calls
+     * farmHop: the app restarts in the other shape's libraries and starts a new farm there (farm_new, once). */
+    private static Boolean sWide;
+
+    private static boolean hasWide() {
+        String ws = BuildConfig.FARM_WIDTHS, hs = BuildConfig.CAGE_HEIGHTS;
+        return ws != null && !ws.isEmpty() && hs != null && !hs.isEmpty();
+    }
+
+    private File farmFile(String name) {
+        return new File(getFilesDir(), ".cache/pocket-ant-farm/" + name);   /* (HOME is the files dir: android_main.c) */
+    }
+
+    private boolean farmWide() {
+        if (sWide == null) {
+            boolean w = false;
+            if (hasWide()) {
+                byte[] b = new byte[4];
+                try (FileInputStream in = new FileInputStream(farmFile("farm_shape"))) {
+                    w = in.read(b) == 4 && new String(b, "US-ASCII").equals("wide");
+                } catch (Exception e) { /* none kept yet: tall */ }
+            }
+            sWide = w;
+        }
+        return sWide;
+    }
+
+    /* called by the sim's thread (android_main.c android_farm_hop) once the pick is kept and the farm saved: the
+     * restart runs in a process of its own (RelaunchActivity), which ends this one first - its libraries stay loaded
+     * in it for as long as it lives */
+    public void farmHop(boolean newFarm) {
+        if (newFarm) {
+            try { farmFile("farm_new").createNewFile(); } catch (Exception e) { android.util.Log.w("pocket-ant-farm", "farm_new: " + e); }
+        }
+        Intent i = new Intent(this, RelaunchActivity.class);
+        i.putExtra(RelaunchActivity.EXTRA_PID, android.os.Process.myPid());
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+    }
+
+    @Override
+    protected String[] getArguments() {
+        ArrayList<String> a = new ArrayList<>();
+        if (hasWide()) a.add("--farm-twin");
+        File nf = farmFile("farm_new");
+        if (nf.exists() && nf.delete()) a.add("--new-farm");   /* (once: never again on a restart from Recents) */
+        return a.toArray(new String[0]);
+    }
+
     @SuppressWarnings("deprecation")
     private String pickMain() {
         String hs = BuildConfig.CAGE_HEIGHTS;
@@ -33,6 +90,18 @@ public class PocketTankActivity extends SDLActivity {
         android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);
         float sw = Math.min(dm.widthPixels, dm.heightPixels), sh = Math.max(dm.widthPixels, dm.heightPixels);
+        if (farmWide()) {                                            /* the wide farm: 720 tall, lying down */
+            String bestW = null; float bestC = -1;
+            for (String w : BuildConfig.FARM_WIDTHS.split(",")) {
+                float fw = Float.parseFloat(w.trim()), fh = 720f;
+                float sc = Math.min(sh / fw, sw / fh);
+                float cover = (fw * sc * fh * sc) / (sw * sh);
+                if (cover > bestC + 1e-4f) { bestC = cover; bestW = w.trim(); }
+            }
+            android.util.Log.i("pocket-ant-farm", "screen " + (int) sh + "x" + (int) sw + ": the wide farm " + bestW
+                               + "x720 (covers " + Math.round(bestC * 100) + "%)");
+            return "main_w" + bestW;
+        }
         String best = null; float bestCover = -1;
         for (String h : hs.split(",")) {
             float cw = 410f, ch = Float.parseFloat(h.trim());
@@ -40,7 +109,7 @@ public class PocketTankActivity extends SDLActivity {
             float cover = (cw * sc * ch * sc) / (sw * sh);
             if (cover > bestCover + 1e-4f) { bestCover = cover; best = h.trim(); }
         }
-        android.util.Log.i("pocket-cage", "screen " + (int) sw + "x" + (int) sh + ": the cage 410x" + best
+        android.util.Log.i("pocket-ant-farm", "screen " + (int) sw + "x" + (int) sh + ": the tall world 410x" + best
                            + " (covers " + Math.round(bestCover * 100) + "%)");
         return "main_" + best;
     }
@@ -79,6 +148,9 @@ public class PocketTankActivity extends SDLActivity {
      * (swipe to show them for a moment). */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (hasWide())                                               /* the kept shape's way up, before anything is drawn */
+            setRequestedOrientation(farmWide() ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                               : ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
         super.onCreate(savedInstanceState);
         if (EARLY_FULLSCREEN) hideBarsOld();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

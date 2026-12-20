@@ -34,7 +34,7 @@ android {
     }
 
     defaultConfig {
-        applicationId 'org.pocketcage.sim'   // pocket-cage: its own app beside pocket-tank (the Java package stays org.pockettank.sim)
+        applicationId 'org.pocketantfarm.sim'   // pocket-ant-farm: its own app beside pocket-tank and pocket-cage (the Java package stays org.pockettank.sim)
         minSdk 16
         targetSdk 35
         versionCode ptVerCode
@@ -46,6 +46,7 @@ android {
                 arguments '-DANDROID_PLATFORM=android-16', '-DANDROID_STL=c++_static',
                         // the cage 410 x 720 (-PptCageH=); with -PptTank=1 the tank 1216 x 720 for a 1024 x 600 tablet, a multiple of 32
                         "-DPT_CAGE=${project.hasProperty('ptTank') ? 'OFF' : 'ON'}",
+                        "-DPT_ANTS=${project.hasProperty('ptCage') ? 'OFF' : 'ON'}",   // pocket-ant-farm (-PptCage=1: pocket-cage's birds)
                         "-DPT_CAGE_H=${project.findProperty('ptCageH') ?: '720'}",
                         "-DPT_TANK_W=${project.findProperty('ptTankW') ?: '1216'}"
                 // the API 16 - 20 devices are 32-bit ARM; -PptAbis=armeabi-v7a,x86 for an old emulator

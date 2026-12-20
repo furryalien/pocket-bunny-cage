@@ -38,6 +38,22 @@ The W3-810's own scripts do it on an x86-64 Linux PC
 
 The saves are in `~/.cache/pocket-cage/` (pocket-tank's were in `~/.cache/pocket-tank/`), as on the PC.
 
+## pocket-ant-farm
+
+`make ANTS=1 W3TANK=1` builds `./antsim-w3tank`, the tall ant farm (410 x 656, turned to stand up like the cage), and
+`make ANTS=1 W3TANK=1 WIDE=1` builds its wide twin `./antsim-w3tank-wide` (1152 x 720, the screen as it lies, unturned).
+A new farm's first page asks TALL or WIDE, and the farm keeps that shape: whichever of the two you start, it opens the
+one the farm's shape names. The saves are in `~/.cache/pocket-ant-farm/`: the farm's state is in `farm.dat` and its
+shape in `farm_shape`.
+
+```bash
+cd sim && make ANTS=1 W3TANK=1 && make ANTS=1 W3TANK=1 WIDE=1 && cd ..
+sudo w3tank/install-ants.sh
+```
+
+That puts both in `/opt/pocket-ant-farm` (`sim/pocket-ant-farm` and `sim/pocket-ant-farm-wide`) and adds Pocket Ant
+Farm to the Games menu. Without the wide build the farm is tall only. Not yet tried on the tablet itself.
+
 ## pocket-cage
 
 `make CAGE=1 W3TANK=1` builds `./cagesim-w3tank`: the tall cage (410 x 656, the

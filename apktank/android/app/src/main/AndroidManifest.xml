@@ -24,5 +24,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- pocket-ant-farm: the restart in the other farm shape's libraries (RelaunchActivity.java), in a process of its own -->
+        <activity android:name=".RelaunchActivity"
+            android:process=":relaunch"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
     </application>
 </manifest>

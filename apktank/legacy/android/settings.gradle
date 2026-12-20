@@ -1,2 +1,2 @@
-rootProject.name = "pocket-cage-legacy"
+rootProject.name = "pocket-ant-farm-legacy"
 include ':app'

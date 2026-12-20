@@ -1,27 +1,27 @@
-# pocket-cage 🐦
+# pocket-ant-farm 🐜
 
-**A tiny language model keeps a bird cage alive, standing tall on a tablet.**
+**A tiny language model keeps an ant farm alive, tall or wide.**
 
 A 14-million-parameter transformer makes every high-level decision for a
-cage of virtual birds: when to eat, drink, bathe, play, sit with a friend or
-roost for the night. No network. No cloud. The whole brain is a 7.56 MB file,
-and the cage is drawn **portrait**, filling the screen of a phone, a tablet or
-a Linux device.
+colony of virtual ants: when to forage, drink, dig, haul, tend the brood, sit
+with a friend or rest in a chamber. No network. No cloud. The whole brain is a
+7.56 MB file. The farm is two panes of glass with soil between them, and the
+colony digs its own tunnels and rooms while you watch.
 
-<img src="docs/media/hero-cage.png" width="410" alt="Pocket Cage: a tall brass cage with five birds on perches, a swing, millet sprays, a nest box, a ladder, a rope perch, a bath and a seed cup">
+<img src="docs/media/hero-ants.png" width="300" alt="Pocket Ant Farm, tall: a wooden frame with sand between glass, tunnels and rooms dug through it, ants in the rooms and on the top beside grass, a honey cap and a water tube"> <img src="docs/media/ants-wide.png" width="480" alt="Pocket Ant Farm, wide: the same farm laid out in landscape, its tunnels spreading across the soil">
 
-The birds aren't scripted. Each one describes its situation to the model as a
+The ants aren't scripted. Each one describes its situation to the model as a
 single line of text (hunger, energy, who's nearby, its own personality) and
-the model completes the line with a goal and an urgency. The cage turns that
-goal into a flight: to the seed cup, the water dish, a toy, a friend's perch,
-the swing, or the top perch to roost. When the model isn't sure, the bird
-visibly *hesitates*.
+the model completes the line with a goal and an urgency. The farm turns that
+goal into an errand: a walk through the tunnels to the honey, the water, the
+store, a friend, the digging face or the rest chamber. When the model isn't
+sure, the ant visibly *hesitates*.
 
 ## Contents
 
 - [Get it](#get-it)
-- [Keeping the cage](#keeping-the-cage)
-- [What the birds do](#what-the-birds-do)
+- [Keeping the farm](#keeping-the-farm)
+- [What the ants do](#what-the-ants-do)
 - [How it's put together](#how-its-put-together)
 - [Build and test](#build-and-test)
 - [Documentation](#documentation)
@@ -31,80 +31,87 @@ visibly *hesitates*.
 
 | Where | How |
 |---|---|
-| **Android** (phones and tablets, Android 5 and up) | build the APK in [apktank/](apktank/README.md) and `adb install` it. It picks the cage's height for your screen, so it fills it edge to edge |
-| **Linux** (a window, or full screen) | `cd sim && make CAGE=1 TALL=1 && ./cagesim-tall` |
-| **The W3-810 tablet** | `w3tank/install-cage.sh` adds a menu entry ([w3tank/README.md](w3tank/README.md)) |
-| **ESP32 boards** | not yet: the cage on the boards is the plan's phase 3 ([docs/CAGE_PLAN.md](docs/CAGE_PLAN.md)) |
+| **Linux** (a window, or full screen) | `cd sim && make ANTS=1 TALL=1 && make ANTS=1 WIDE=1 && ./antsim-tall` |
+| **The W3-810 tablet** | build `make ANTS=1 W3TANK=1` and `make ANTS=1 W3TANK=1 WIDE=1`, then `w3tank/install-ants.sh` adds a menu entry |
+| **Android** (phones and tablets) | `cd apktank/android && ./gradlew assembleRelease`, then `adb install` the APK ([apktank/](apktank/README.md)): tall or wide, as on the desktop |
+| **ESP32 boards** | not yet: the plan's phase 3 ([docs/ANT_PLAN.md](docs/ANT_PLAN.md)) |
 
-There are no pocket-cage releases yet: build it from this repo.
+There are no pocket-ant-farm releases yet: build it from this repo.
 
-## Keeping the cage
+## Keeping the farm
 
-A new cage opens with a short setup: hang the swing where you like it, then
-name your two chicks and pick their colours. Then:
+A new farm opens with a short setup. First, **tall or wide**: a portrait farm
+that stands up on a phone or tablet, or a landscape one that lies along the
+screen (picking the other restarts the app in it, on a new farm).
+The farm keeps its shape for life. Then pick where the entrance goes, and name
+your two young ants and their colours. After that:
 
-- **Feed:** tap the seed cup to fill it. **Water:** tap the dish.
-- **Clean:** stroke a finger along the floor to sweep the droppings away.
-- **Trim:** take the scissors from a bird's card and cut through a millet spray.
-- **Say hi:** hold a finger still in the cage. A bird that trusts you flies
-  over and steps up onto it.
-- **Night:** at lights out a cover comes down over the cage. Tap the rolled
-  cloth on the dome to draw it yourself, tap the cover to lift it.
+- **Feed:** tap the honey cap for a fresh drop. **Water:** tap the water tube.
+- **Tidy:** the ants put their refuse out on the top; stroke a finger along
+  the top to clear it.
+- **Trim:** take the scissors from an ant's card and cut through a grass tuft.
+- **Say hi:** hold a finger still in the air above the soil. An ant that trusts
+  you climbs onto it.
+- **Night:** at lights out a card sleeve slides down over the glass. Tap the
+  folded card on the lid to put it on yourself, and tap the sleeve to lift it.
 
-The chicks grow up over days, come to trust your finger and, once grown,
-court, lay eggs in the nest box and raise families whose looks are inherited
-from both parents: nine species, from canaries and Gloster finches to
-budgies, cockatiels, lovebirds and conures. Caring for the cage earns
-feathers, and the shop spends them on millet sprays, a cuttlebone, a ladder,
-a rope perch, a bird bath, a hand perch, a rattle ball and new wall colours.
-Put two cages side by side and the birds visit each other.
+The colony digs on through the days, chamber by chamber: a store for crumbs of
+honey, a nursery, a rest chamber, the queen's chamber and a deep one. Young
+ants grow up and come to trust your finger. Once grown, they court, lay eggs in
+the nursery and raise young whose looks come from both parents. There are nine
+species, from black, wood and yellow ants to harvesters, fire ants and weavers.
+Caring for the farm earns sugar cubes. The shop sells clover, a sugar lump, a
+twig, a moss stone, a sponge, a magnifier, a pebble and eleven soils, blue and
+green gel among them.
 
 None of it is scripted, and all of it is saved.
 
-<img src="docs/media/cage-species.png" width="300" alt="The nine species: canary, Gloster, Gouldian, budgie, cockatiel, ringneck, lovebird, cockatoo, conure"> <img src="docs/media/cage-shop.png" width="300" alt="The shop: millet spray, ladder, rope perch, bird bath">
+<img src="docs/media/ant-species.png" width="300" alt="The nine species of ant"> <img src="docs/media/ants-gel.png" width="300" alt="An ant farm filled with blue gel">
 
-## What the birds do
+## What the ants do
 
-Seven goals, the model's own: eat, follow a friend, go to a toy, go to the
-water, explore, rest and play, read in the cage as the seed cup, a friend's
-perch, the bell and the mirror, the dish and the bath, a flight to the bars
-or the floor, the top perch, and the swing or the ball. Each bird has five drives (hunger, energy,
-stress, curiosity, boredom), three personality traits (bold, sociable, lazy),
-a trust score toward you and a life stage, all in the line the model reads,
-so a bold bird and a shy one answer the same moment differently. Boredom
-keeps the cage moving: a bird that has been at one thing for about a minute
-moves on.
+The model has seven goals of its own, and the farm reads each one as an
+errand. Hungry: a crumb on the top, the honey cap, or the store. Thirsty: the
+water tube's cotton. Sociable: a friend, to touch antennae. Curious: the
+queen, the nursery, the twig or the moss stone. Tired: the rest chamber.
+Playful: hauling grains up to the spoil heap, or heaving the pebble. Exploring:
+digging at the tunnels' face. Each ant has five drives (hunger, energy, stress,
+curiosity, boredom), three personality traits (bold, sociable, lazy), a trust
+score toward you and a life stage. All of them are in the line the model reads,
+so a bold ant and a shy one answer the same moment differently.
 
-One rule: **the model owns its decisions.** No fallback heuristics
-second-guess it. If the model picks a goal, the bird commits.
+One rule: **the model owns its decisions.** No fallback rules second-guess it.
+If the model picks a goal, the ant commits.
 
 ## How it's put together
 
-pocket-cage is a fork of [pocket-tank](https://github.com/furryalien/pocket-tank),
-the fish tank the model was trained for. The game underneath is pocket-tank's
-(the model, hunger, growth, trust, breeding, the saves and the pages), and the
-cage is a layer over it, compiled behind `PT_CAGE`:
+pocket-ant-farm is a fork of [pocket-cage](https://github.com/furryalien/pocket-cage),
+which is a fork of [pocket-tank](https://github.com/furryalien/pocket-tank), the
+fish tank the model was trained for. The game underneath is pocket-tank's: the
+model, hunger, growth, trust, breeding, the saves and the pages. The cage added
+a layer for a different home, reached through `common/cage.h`. Under
+`PT_ANTS`, the ant farm answers that same layer:
 
-- **The cage** (`common/cage.c`). Where each bird is and what it does with
-  its goal: flights in arcs, perching, the seed cup, the water, the droppings,
-  the millet, the nest box and the cover, and the drawing of the whole cage.
-- **The cage's words and pictures.** The tank's text said of a cage (a fish
-  is a bird, a fry a chick, sand dollars are feathers), and its badges, money
-  and menus drawn as the cage's own (`assets/cage_icons`, drawn by
-  `tools/gen_cage_art.py` with the cage's own birds).
+- **The farm** (`common/antfarm.c`): the tunnels' plan and the digging, the
+  ants' walks through the tunnels, the honey, the water, the refuse, the grass,
+  the cover, the nursery, and the drawing of the whole farm. Everything is
+  measured from the world's size, so one farm works tall or wide.
+- **The words**: the tank's text said of a farm. A fish is an ant, a fry a
+  young ant, the tank the farm, and sand dollars are sugar cubes.
 - **The model** (`common/llm/`), unchanged: a 4-bit llama2.c-style engine and
   a 54-token vocabulary.
 
-It installs beside a pocket-tank without the two touching:
+It installs beside a pocket-tank and a pocket-cage without the three touching:
 
-| | pocket-tank | pocket-cage |
-|---|---|---|
-| saves | `~/.cache/pocket-tank/` | `~/.cache/pocket-cage/` |
-| sim | `make` → `./fishsim` | `make CAGE=1` → `./cagesim` |
-| Android | `org.pockettank.sim` | `org.pocketcage.sim`, "Pocket Cage" |
-| side by side | link magic `LK` | link magic `CG`: a cage and a tank never link |
+| | pocket-tank | pocket-cage | pocket-ant-farm |
+|---|---|---|---|
+| saves | `~/.cache/pocket-tank/` | `~/.cache/pocket-cage/` | `~/.cache/pocket-ant-farm/` |
+| sim | `./fishsim` | `./cagesim-tall` | `./antsim-tall`, `./antsim-wide` |
+| Android | `org.pockettank.sim` | `org.pocketcage.sim` | `org.pocketantfarm.sim`, "Pocket Ant Farm" |
+| side by side | link magic `LK` | `CG` | `AF`: a farm never links with a cage or a tank |
 
-Fixes from pocket-tank are merged in from the `upstream` remote.
+Fixes are merged in from the `cage` (pocket-cage) and `upstream` (pocket-tank)
+remotes.
 
 ## Build and test
 
@@ -112,23 +119,24 @@ Needs SDL3 (`apt install pkg-config libsdl3-dev`, or `brew install sdl3 pkgconf`
 
 ```bash
 cd sim
-make CAGE=1 TALL=1 && ./cagesim-tall --zoom 2        # the tall cage in a window
-make CAGE=1 W3TANK=1 && ./cagesim-w3tank --fullscreen   # turned to stand up on a landscape screen
-make CAGE=1 check                                     # every self-test, the cage's included
+make ANTS=1 TALL=1 && make ANTS=1 WIDE=1   # the tall farm and its wide twin
+./antsim-tall --zoom 2                      # starts whichever shape your farm is
+./antsim-tall --selftest-ants               # the farm's self-test (also: ./antsim-wide --selftest-ants)
+make ANTS=1 TALL=1 check                    # every self-test
 ```
 
-The mouse is your finger. F drops seed, L hands the birds to the model. More
-keys and flags are in [sim/README.md](sim/README.md); the Android build is in
-[apktank/README.md](apktank/README.md).
+The mouse is your finger, and L hands the ants to the model. More keys and
+flags are in [sim/README.md](sim/README.md).
 
 ## Documentation
 
-- [docs/CAGE_PLAN.md](docs/CAGE_PLAN.md): the plan, the decisions so far and
-  the phases
-- [apktank/README.md](apktank/README.md): the Android app
+- [docs/ANT_PLAN.md](docs/ANT_PLAN.md): the plan, the decisions so far, the
+  farm's shape and the phases
+- [docs/CAGE_PLAN.md](docs/CAGE_PLAN.md): pocket-cage's plan, the layer the farm
+  stands on
 - [w3tank/README.md](w3tank/README.md): the W3-810 tablet
 
-From pocket-tank, and still true of the cage underneath:
+From pocket-tank, and still true of the farm underneath:
 [docs/stats.md](docs/stats.md) (the model's numbers),
 [docs/pipeline.md](docs/pipeline.md) (how it was trained),
 [model/schema.md](model/schema.md) (the line the model reads),
@@ -137,8 +145,8 @@ From pocket-tank, and still true of the cage underneath:
 
 ## License
 
-Pocket Cage is a fork of Pocket Tank, by StratoBuilds
-(https://pocketank.com), and keeps its license: the
+Pocket Ant Farm is a fork of Pocket Cage, itself a fork of Pocket Tank, by
+StratoBuilds (https://pocketank.com), and keeps its license: the
 [PolyForm Noncommercial License 1.0.0](LICENSE). Use it, change it and share
 it for any noncommercial purpose. Selling it, or anything built on it, needs
 written permission first: strato@pocketank.com. Versions of Pocket Tank up to

@@ -28,6 +28,31 @@
 
 extern int pt_sim_main(int argc, char **argv);
 
+#ifdef PT_SHAPE_SWITCH
+#include <jni.h>
+/* pocket-ant-farm: THE FARM'S SHAPE picked (sim/main.c): PocketTankActivity.farmHop restarts the app, which then loads
+ * the kept shape's libraries (farm_shape) and starts a new farm. false: the activity did not take it */
+bool android_farm_hop(bool new_farm);
+bool android_farm_hop(bool new_farm)
+{
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = (jobject)SDL_GetAndroidActivity();
+    if (!env || !act) return false;
+    jclass c = (*env)->GetObjectClass(env, act);
+    jmethodID m = c ? (*env)->GetMethodID(env, c, "farmHop", "(Z)V") : NULL;
+    bool ok = false;
+    if (m) {
+        (*env)->CallVoidMethod(env, act, m, (jboolean)new_farm);
+        ok = !(*env)->ExceptionCheck(env);
+    }
+    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+    if (c) (*env)->DeleteLocalRef(env, c);
+    (*env)->DeleteLocalRef(env, act);
+    __android_log_print(ok ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, TAG, "farm shape: %s", ok ? "the app restarts" : "farmHop failed");
+    return ok;
+}
+#endif
+
 /* an APK asset out to a file, unless the file is already the same size */
 static bool stage_asset(const char *asset, const char *dst)
 {
@@ -49,7 +74,7 @@ static bool stage_asset(const char *asset, const char *dst)
 }
 
 /* the sim's stdout, line by line, to its log file and to logcat as well: a release build is not debuggable, so
- * `adb logcat -s pocket-cage` is the only way to read it on a device */
+ * `adb logcat -s pocket-ant-farm` (PT_APP_NAME) is the only way to read it on a device */
 static FILE *s_logf;
 static void *stdout_pump(void *arg)
 {
@@ -80,7 +105,13 @@ static void stdout_to_log(const char *path)
 
 int main(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    /* the activity's arguments (PocketTankActivity.getArguments): --farm-twin, the other farm shape's libraries are in
+       the APK (PT_FARM_TWIN for sim/main.c); --new-farm, passed on */
+    bool new_farm = false;
+    for (int a = 1; a < argc; a++) {
+        if (!strcmp(argv[a], "--farm-twin")) setenv("PT_FARM_TWIN", "1", 1);
+        else if (!strcmp(argv[a], "--new-farm")) new_farm = true;
+    }
     const char *files = SDL_GetAndroidInternalStoragePath();
     if (!files) {
         __android_log_print(ANDROID_LOG_ERROR, TAG, "no internal storage: %s", SDL_GetError());
@@ -105,16 +136,16 @@ int main(int argc, char **argv)
     if (chdir(p) != 0) __android_log_print(ANDROID_LOG_ERROR, TAG, "chdir %s failed", p);
 
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");          /* a finger is the mouse, as in the sim */
-#ifdef PT_CAGE
+#if defined(PT_CAGE) && !defined(PT_FARM_WIDE)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait PortraitUpsideDown");   /* pocket-cage: the tall cage stands up */
-#else
+#else                                                                    /* (and the wide farm lies down, as the tank) */
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");    /* Back opens the sim's menu (android_ui.inc), never quits it */
-    {   /* `adb shell setprop debug.pocketcage.render software` (or opengles2, vulkan): which SDL renderer draws, for a
-         * device whose GPU shows nothing. Empty (`setprop debug.pocketcage.render ""`) is SDL's own choice */
+    {   /* `adb shell setprop debug.pocketantfarm.render software` (or opengles2, vulkan): which SDL renderer draws, for a
+         * device whose GPU shows nothing. Empty (`setprop debug.pocketantfarm.render ""`) is SDL's own choice */
         char v[PROP_VALUE_MAX] = "";
-        if (__system_property_get("debug.pocketcage.render", v) > 0 && v[0]) {
+        if (__system_property_get("debug.pocketantfarm.render", v) > 0 && v[0]) {
             SDL_SetHint(SDL_HINT_RENDER_DRIVER, v);
             __android_log_print(ANDROID_LOG_INFO, TAG, "renderer asked for: %s", v);
         }
@@ -122,8 +153,8 @@ int main(int argc, char **argv)
 
     __android_log_print(ANDROID_LOG_INFO, TAG, "starting the tank in %s", files);
     /* --fullscreen: SDL hides the status and navigation bars only for a fullscreen window */
-    char *args[] = { PT_APP_NAME, "--fullscreen", NULL };
-    int r = pt_sim_main(2, args);
+    char *args[] = { PT_APP_NAME, "--fullscreen", new_farm ? "--new-farm" : NULL, NULL };
+    int r = pt_sim_main(new_farm ? 3 : 2, args);
     __android_log_print(ANDROID_LOG_INFO, TAG, "the tank stopped (%d)", r);
     fflush(stdout);
     return r;

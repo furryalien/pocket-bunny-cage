@@ -1,23 +1,28 @@
-﻿# apktank: pocket-cage on Android
+﻿# apktank: pocket-ant-farm on Android
 
-**pocket-cage** builds the bird cage by default: a tall world 410 wide,
-portrait, with the cage's menu (Seed, Water, Cover, Keeper, Shop, Scissors,
-Help). The APK holds the cage at three heights, a native library each
+**pocket-ant-farm** builds the ant farm by default: a tall world 410 wide,
+portrait, with the farm's menu (Honey, Water, Cover, Keeper, Shop, Scissors,
+Help). The APK holds the farm at three heights, a native library each
 (`libmain_656.so` for a 16:10 tablet, `720` for 16:9, `880` for a 19.5:9 -
 20:9 phone), and the activity loads the one that covers the most of its screen
 (logcat says which). `-PptCageH=656` (or a comma list) builds only those, for a
-smaller APK. `./gradlew assembleRelease -PptTank=1` builds the
-landscape fish tank described below. For an emulator add
-`-PptAbis=x86_64`.
+smaller APK. For an emulator add `-PptAbis=x86_64`.
+
+It also holds the WIDE farm, lying down, 720 tall at three widths
+(`libmain_w1152.so` 16:10, `w1280` 16:9, `w1472` 2:1; `-PptFarmW=1472` builds
+one, `-PptFarmW=none` none). The farm's shape is kept in `farm_shape` beside
+the save: the activity loads that shape's libraries and holds the screen that
+way up, and a new farm's WELCOME page asks TALL or WIDE. Picking the other
+restarts the app in it (`RelaunchActivity`, a process of its own) on a new
+farm. See docs/ANT_PLAN.md.
 
 What the sim prints goes to logcat as well as its log file:
-`adb logcat -s pocket-cage` (the first lines name the renderer). If a device
-shows a black screen, `adb shell setprop debug.pocketcage.render software`
+`adb logcat -s pocket-ant-farm` (the first lines name the renderer). If a device
+shows a black screen, `adb shell setprop debug.pocketantfarm.render software`
 (or `opengles2`) picks SDL's renderer at the next start; set it to `""` for
 SDL's own choice. On Android 10 and older the app hides the bars itself
-before its surface is made: SDL's switch to fullscreen, made later, left a
-Fire HD6 (Android 7.1) black. The launcher icon is made by
-`sh tools/make_cage_icon.sh`.
+before its surface is made. The launcher icon is made by
+`sh tools/make_ant_icon.sh`.
 
 The rest of this page is pocket-tank's, and holds for the tank build.
 

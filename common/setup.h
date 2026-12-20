@@ -480,4 +480,9 @@ void setup_p4_band_wide(bool on);   /* the big screens: the flow's bands across 
 void setup_big_story(const tank_t *t, int fi, uint16_t *fb, int stride, int x, int y, int dy);
 void setup_big_traits(const tank_t *t, int fi, uint16_t *fb, int stride, int x, int y, int dy, int yn, int dyn);
 #endif
+#ifdef PT_ANTS
+/* pocket-ant-farm: the WELCOME page's TALL / WIDE button's middle, in the tank's coordinates (false: not shown) */
+bool setup_shape_spot(bool wide, float *x, float *y);
+#endif
+
 #endif

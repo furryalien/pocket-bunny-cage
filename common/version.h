@@ -96,9 +96,12 @@ static inline const char *pt_board_words(const char *id) {
 /* pocket-cage (2026-12-13): what keeps this app apart from an installed pocket-tank. The saves live in
  * ~/.cache/PT_APP_DIR/ (the sim, the tablet, Android), and a cage's firmware image carries its own board
  * marker, so a cage refuses a tank's update image and a tank refuses a cage's (net_port_esp.c). */
-#define PT_APP_DIR       "pocket-cage"
-#define PT_APP_NAME      "pocket-cage"
-#define PT_BOARD_MAGIC   "PCBOARD"             /* the image's board marker begins with these 8 bytes (with the NUL; pocket-tank's is "PTBOARD") */
+/* pocket-ant-farm (2026-12-19), a fork of pocket-cage: apart from both. Every build of this repo is the ant farm's, the
+ * firmware's included (the cage's own build, `make CAGE=1`, is kept for merges and tests, under the farm's name too) */
+#define PT_APP_DIR       "pocket-ant-farm"
+#define PT_APP_NAME      "pocket-ant-farm"
+#define PT_BOARD_MAGIC   "PABOARD"             /* the image's board marker begins with these 8 bytes (with the NUL; pocket-tank's
+                                                  is "PTBOARD", pocket-cage's "PCBOARD") */
 #define PT_BOARD_MARKER_OFFSET 0x120           /* ... at this offset in the app image: the image header (24) + the
                                                   first segment's header (8) + esp_app_desc_t (256) */
 

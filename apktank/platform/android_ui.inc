@@ -26,10 +26,16 @@ static void android_autokeep(float dt) {
     const bool busy = setup_active() || update_mode || confirm_view || milestones_view || settings_view || shop_view ||
                       updates_view || battery_view || adv_up() || tank.tool != TOOL_HAND;
     const autokeep_did_t d = autokeep_tick(&tank, dt, minute, busy);
+#ifdef PT_ANTS
+    if (d.trimmed || d.lights || d.cage)
+        printf("autokeep: %d tufts trimmed%s%s%s%s\n", d.trimmed, d.lights > 0 ? ", the sleeve off" : d.lights < 0 ? ", the sleeve on" : "",
+               d.cage & 1 ? ", the honey topped up" : "", d.cage & 2 ? ", the water tube filled" : "", d.cage & 4 ? ", the top tidied" : "");
+#else
     if (d.trimmed || d.wiped || d.fed || d.lights || d.cage)
         printf("autokeep: %d fronds trimmed, %d algae cells wiped, %d pellets%s%s%s%s\n", d.trimmed, d.wiped, d.fed,
                d.lights > 0 ? ", lights on" : d.lights < 0 ? ", lights out" : "",
                d.cage & 1 ? ", the seed cup filled" : "", d.cage & 2 ? ", the water dish filled" : "", d.cage & 4 ? ", the floor cleaned" : "");
+#endif
 }
 
 #ifdef PT_TABLET
@@ -180,7 +186,23 @@ static int android_ask(const char *title, const char *msg, const char *const *la
     return id;
 }
 
-#ifdef PT_CAGE
+#if defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: a native dialog, not drawn - the farm's words written out */
+static const char ANDROID_HELP[] =
+    "HONEY: tap the honey cap for a fresh drop, or Menu > Honey. WATER: tap the water tube, or Menu > Water.\n"
+    "ANTS: tap an ant for its card. Tap the card for the keeper page: badges, the shop, settings.\n"
+    "CALL: hold a finger still in the air over the soil. Ants that trust you climb on.\n"
+    "TIDY: stroke along the top of the soil to clear the refuse away.\n"
+    "GRASS: Menu > Scissors, then drag sideways across a tuft to trim it. DONE puts them away.\n"
+    "NIGHT: tap the folded card on the lid to slide the sleeve on, tap the sleeve to lift it (or Menu > Cover).\n"
+    "The farm also keeps itself: the honey and the water are topped up, the top tidied, "
+    "and the sleeve goes on at 21:30 and off at 7:00.\n"
+    "Three quick taps scare the ants.\n"
+#if defined(PT_TABLET) || defined(PT_MENU_QUIT)
+    "MENU: the button at the top left. Menu > Quit saves and closes the farm.";
+#else
+    "MENU: the button at the top left, or Back.";
+#endif
+#elif defined(PT_CAGE)
 static const char ANDROID_HELP[] =
     "SEED: tap the seed cup to fill it, or Menu > Seed. WATER: tap the water dish, or Menu > Water.\n"
     "BIRDS: tap a bird for its card. Tap the card for the keeper page: badges, the shop, settings.\n"
@@ -248,7 +270,18 @@ static void android_pick_tool(int tool, const char *name) {
 
 static void android_menu(void) {
     enum { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE, M_WATER };
-#ifdef PT_CAGE   /* pocket-cage: the seed cup, the water dish and the cover in place of the feeding, the light and the sponge */
+#if defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: the honey, the water tube and the cover */
+#if defined(PT_TABLET) || defined(PT_MENU_QUIT)
+    static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "Help", "Quit", "Close" };
+    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE };
+#else
+    static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "Help", "Close" };
+    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_HELP, M_CLOSE };
+#endif
+    const char *const title = "Pocket Ant Farm",
+                      *const what = "Keeper: your ants, badges and settings. Shop: spend sugar cubes.\n"
+                                    "Scissors trim the grass: drag sideways across a tuft, then DONE.";
+#elif defined(PT_CAGE)   /* pocket-cage: the seed cup, the water dish and the cover in place of the feeding, the light and the sponge */
 #if defined(PT_TABLET) || defined(PT_MENU_QUIT)
     static const char *const L[] = { "Seed", "Water", "Cover", "Keeper", "Shop", "Scissors", "Help", "Quit", "Close" };
     static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE };
@@ -281,7 +314,11 @@ static void android_menu(void) {
         float x, y;
         if (ID[at] == M_FEED) cage_seed_spot(&x, &y); else cage_water_spot(&x, &y);
         tank_touch_tap(&tank, x, y);
+#ifdef PT_ANTS
+        printf("menu: the %s filled\n", ID[at] == M_FEED ? "honey cap" : "water tube");
+#else
         printf("menu: the %s filled\n", ID[at] == M_FEED ? "seed cup" : "water dish");
+#endif
         break; }
     case M_LIGHTS: cage_cover_toggle(&tank); printf("menu: the cover %s\n", tank_light_off_kept(&tank) ? "down" : "up"); break;
 #else
