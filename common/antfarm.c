@@ -70,9 +70,11 @@ static float g_entr_u = 0.5f;          /* 0 .. 1 across EN_LO .. EN_HI */
  * node is a tunnel from its parent to it; a chamber is a tunnel ending in a room. du: across the soil from the entrance
  * (toward the wider side: s), v: down from the surface (0) to the soil's bottom (1); a chamber's half-width and half-
  * height in the same units */
-enum { R_NONE, R_STORE, R_NURSERY, R_REST, R_QUEEN, R_DEEP };
-#define N_NODE 14
-static const struct { float du, v; int parent; uint8_t role; float rx, ry; } PLAN[N_NODE] = {
+enum { R_NONE, R_STORE, R_NURSERY, R_REST, R_QUEEN, R_DEEP, R_SIDE };
+#define N_NODE 14            /* the plan's own nodes */
+#define N_MAX  30            /* and with the branches grown on past it (THE PLAN GROWS ON, below) */
+typedef struct { float du, v; int parent; uint8_t role; float rx, ry; } plan_t;
+static const plan_t PLAN0[N_NODE] = {
     {  0.00f, 0.00f, -1, R_NONE,    0,      0      },   /*  0 the entrance, on the surface */
     {  0.05f, 0.09f,  0, R_NONE,    0,      0      },   /*  1 the first shaft */
     {  0.22f, 0.13f,  1, R_STORE,   0.085f, 0.030f },   /*  2 the store */
@@ -88,8 +90,11 @@ static const struct { float du, v; int parent; uint8_t role; float rx, ry; } PLA
     {  0.22f, 0.90f, 11, R_DEEP,    0.080f, 0.028f },   /* 12 the deep chamber */
     {  0.40f, 0.21f,  2, R_NONE,    0,      0      },   /* 13 a tunnel on past the store */
 };
-static struct { float x, y, rx, ry; } N[N_NODE];   /* laid out: a node's point (a chamber's: the middle of its floor) */
-static float g_dig[N_NODE];                       /* how much of each is dug: 0 .. 1 (a chamber: its tunnel, then its room) */
+static plan_t PLAN[N_MAX]; static int g_nn;        /* the plan as it stands: PLAN0, then the branches grown on (g_nn nodes) */
+static bool g_full;                                /* no room left in the soil for another branch (found again after a load) */
+static void plan_reset(void) { memcpy(PLAN, PLAN0, sizeof PLAN0); g_nn = N_NODE; g_full = false; }
+static struct { float x, y, rx, ry; } N[N_MAX];    /* laid out: a node's point (a chamber's: the middle of its floor) */
+static float g_dig[N_MAX];                        /* how much of each is dug: 0 .. 1 (a chamber: its tunnel, then its room) */
 #define DIG_PX_S   1.6f      /* seconds of one ant's digging a pixel of tunnel (x K) */
 #define DIG_ROOM_S 0.22f     /* ... and a square pixel of room */
 #define TUN_W      13.0f     /* a tunnel's width (x K) */
@@ -101,7 +106,7 @@ static float soil_h(void) { return L.floor_y - L.surf; }
 static void plan_layout(void) {
     const float ue = EN_LO + (EN_HI - EN_LO) * g_entr_u, s = ue <= 0.5f ? 1.0f : -1.0f;   /* (the plan reaches toward the wider side) */
     const float sw = L.sx1 - L.sx0, sh = soil_h() * 0.94f;
-    for (int i = 0; i < N_NODE; i++) {
+    for (int i = 0; i < g_nn; i++) {
         const float u = clampf(ue + s * PLAN[i].du, 0.07f, 0.93f);
         N[i].x = L.sx0 + sw * u; N[i].y = L.surf + sh * (WIDE_FARM ? 0.08f + 0.92f * PLAN[i].v : PLAN[i].v);   /* (wide: shallow soil,
                                                                                     the top room kept clear of the surface) */
@@ -110,6 +115,7 @@ static void plan_layout(void) {
     N[0].y = L.surf;
 }
 static void layout(void) {
+    if (!g_nn) plan_reset();
     if (L.ok) return;
     const float W = TANK_W, H = TANK_H;
     L.k = WIDE_FARM ? fminf(W / 656.0f, H / 410.0f) : fminf(W / 410.0f, H / 656.0f);
@@ -139,24 +145,26 @@ static void tun_end(int i, float *x, float *y) {
     const int p = PLAN[i].parent; const float f = tun_frac(i), u = f > 0 ? clampf(g_dig[i] / f, 0, 1) : 1;
     *x = N[p].x + (N[i].x - N[p].x) * u; *y = N[p].y + (N[i].y - N[p].y) * u;
 }
-static int role_node(int role) { for (int i = 0; i < N_NODE; i++) if (PLAN[i].role == role) return i; return -1; }
+static int role_node(int role) { for (int i = 0; i < g_nn; i++) if (PLAN[i].role == role) return i; return -1; }
 /* the dug room for a role, else the deepest dug one (the store is dug first), else the first shaft */
 static int room_for(int role) {
     const int r = role_node(role);
     if (r >= 0 && usable(r)) return r;
     int best = -1;
-    for (int i = 0; i < N_NODE; i++) if (is_room(i) && usable(i) && (best < 0 || N[i].y > N[best].y)) best = i;
+    for (int i = 0; i < g_nn; i++) if (is_room(i) && usable(i) && (best < 0 || N[i].y > N[best].y)) best = i;
     return best >= 0 ? best : 1;
 }
 /* the faces being dug: the first two nodes in the plan not yet dug whose parent is reachable */
 static int frontiers(int *out, int max) {
     int n = 0;
-    for (int i = 1; i < N_NODE && n < max; i++) if (g_dig[i] < 1 && reachable(PLAN[i].parent)) out[n++] = i;
+    for (int i = 1; i < g_nn && n < max; i++) if (g_dig[i] < 1 && reachable(PLAN[i].parent)) out[n++] = i;
     return n;
 }
-float ants_dug(void) { float s = 0; for (int i = 1; i < N_NODE; i++) s += g_dig[i]; return s / (N_NODE - 1); }
+float ants_dug(void) { float s = 0; for (int i = 1; i < N_NODE; i++) s += g_dig[i]; return s / (N_NODE - 1); }   /* (the plan's own) */
+static float grown_dug(void) { float s = 0; for (int i = N_NODE; i < g_nn; i++) s += g_dig[i]; return s; }      /* (the branches', in nodes) */
 void ants_dig_to(float frac) {
     layout();
+    g_nn = N_NODE; g_full = false; for (int i = N_NODE; i < N_MAX; i++) g_dig[i] = 0;   /* (the plan's own: no branches grown on) */
     frac = clampf(frac, 0, 1);
     float want = frac * (N_NODE - 1);                                 /* in the plan's order, as the colony digs */
     g_dig[0] = 1;
@@ -164,9 +172,110 @@ void ants_dig_to(float frac) {
     if (g_dig[1] < 1) g_dig[1] = 1;                                    /* (the first shaft is always there) */
 }
 
+/* THE PLAN GROWS ON (phase 2): with every tunnel and chamber of the plan dug, the colony goes on. A new tunnel branches
+ * from one of the deepest places dug (now and then ending in a small side chamber) out into soil that no tunnel or room
+ * comes near, and is dug as the plan's own were; only when it is through does the next branch start. When the soil has
+ * no room for another (or the plan is N_MAX nodes), the farm is full. The branches are kept in the save */
+#define GROW_TRIES 30
+static float pt_seg(float px, float py, float ax, float ay, float bx, float by) {   /* a point's distance from a segment */
+    const float dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    const float u = l2 > 0 ? clampf(((px - ax) * dx + (py - ay) * dy) / l2, 0, 1) : 0;
+    const float ex = ax + dx * u - px, ey = ay + dy * u - py;
+    return sqrtf(ex * ex + ey * ey);
+}
+/* is (qx, qy) at least gap clear of the plan's first n nodes - their tunnels and their rooms? A branch leaves from node
+ * p: p's own tunnels are let off within near of it, and p's room (it leaves from its floor) */
+static bool pt_clear(float qx, float qy, float gap, int n, int p, float near) {
+    const bool by_p = p >= 0 && hypotf(qx - N[p].x, qy - N[p].y) < near;
+    for (int i = 1; i < n; i++) {
+        const int q = PLAN[i].parent;
+        if (by_p && (i == p || q == p)) continue;
+        if (pt_seg(qx, qy, N[q].x, N[q].y, N[i].x, N[i].y) < gap) return false;
+        if (is_room(i) && i != p) {
+            const float cy = N[i].y - N[i].ry * 0.45f, ex = (qx - N[i].x) / (N[i].rx + gap), ey = (qy - cy) / (N[i].ry + gap);
+            if (ex * ex + ey * ey < 1) return false;
+        }
+    }
+    return true;
+}
+/* a branch from p to (x, y), a room (rx, ry) at its end if rx > 0: inside the soil, and clear of the first n nodes */
+static bool branch_fits(int n, int p, float x, float y, float rx, float ry) {
+    const float k = L.k, gap = TUN_W * k * 2.0f, sw = L.sx1 - L.sx0, sh = soil_h();
+    if (x - rx - TUN_W * k < L.sx0 + 0.08f * sw || x + rx + TUN_W * k > L.sx1 - 0.08f * sw) return false;
+    if (y - 1.45f * ry - TUN_W * k < L.surf + 0.12f * sh || y + 0.55f * ry + TUN_W * k > L.floor_y - 0.03f * sh) return false;
+    const float len = hypotf(x - N[p].x, y - N[p].y);
+    if (len < 34 * k) return false;
+    {   const float a = atan2f(y - N[p].y, x - N[p].x);                     /* away from p's own tunnels: 50 degrees or more */
+        for (int i = 1; i < n; i++) {
+            const int o = i == p ? PLAN[p].parent : PLAN[i].parent == p ? i : -1;
+            if (o < 0) continue;
+            float d = fabsf(atan2f(N[o].y - N[p].y, N[o].x - N[p].x) - a);
+            if (d > (float)M_PI) d = 2 * (float)M_PI - d;
+            if (d < 0.87f) return false;
+        } }
+    const int steps = (int)(len / (3 * k)) + 1;
+    for (int j = 1; j <= steps; j++) {                                     /* along the tunnel */
+        const float u = (float)j / steps;
+        if (!pt_clear(N[p].x + (x - N[p].x) * u, N[p].y + (y - N[p].y) * u, gap, n, p, gap * 1.4f)) return false;
+    }
+    if (rx > 0)                                                            /* round its room */
+        for (int j = 0; j < 20; j++) {
+            const float a = j * (float)M_PI / 10, cy = y - ry * 0.45f;
+            if (!pt_clear(x + cosf(a) * rx, cy + sinf(a) * ry, gap, n, -1, 0)) return false;
+        }
+    return true;
+}
+static bool grow(void) {
+    if (g_full || g_nn >= N_MAX) return false;
+    int order[N_MAX], no = 0;                                              /* the places dug, deepest first */
+    for (int i = 1; i < g_nn; i++) if (usable(i)) {
+        int j = no++;
+        while (j > 0 && N[order[j - 1]].y < N[i].y) { order[j] = order[j - 1]; j--; }
+        order[j] = i;
+    }
+    const float ue = EN_LO + (EN_HI - EN_LO) * g_entr_u, s = ue <= 0.5f ? 1.0f : -1.0f;
+    const float sw = L.sx1 - L.sx0, sh = soil_h() * 0.94f, rs = WIDE_FARM ? 0.8f : 1.0f;
+    for (int room = rnd() < 0.5f; room >= 0; room--)
+        for (int o = 0; o < no; o++) {
+            const int p = order[o];
+            for (int tr = 0; tr < GROW_TRIES; tr++) {
+                const float x = N[p].x + (rnd() < 0.5f ? -1 : 1) * rndr(0.10f, 0.30f) * sw, y = N[p].y + rndr(-0.05f, 0.12f) * sh;
+                const float rx = room ? rndr(0.055f, 0.075f) * ROOM_W * L.k : 0, ry = room ? rndr(0.022f, 0.028f) * ROOM_H * L.k * rs : 0;
+                if (!branch_fits(g_nn, p, x, y, rx, ry)) continue;
+                plan_t *q = &PLAN[g_nn];
+                const float v = (y - L.surf) / sh;
+                q->parent = p; q->role = room ? R_SIDE : R_NONE;
+                q->du = ((x - L.sx0) / sw - ue) * s; q->v = WIDE_FARM ? (v - 0.08f) / 0.92f : v;
+                q->rx = room ? rx / (ROOM_W * L.k) : 0; q->ry = room ? ry / (ROOM_H * L.k * rs) : 0;
+                g_dig[g_nn++] = 0;
+                plan_layout();
+                return true;
+            }
+        }
+    g_full = true;
+    return false;
+}
+/* the farm's own test calls: the plan's size now; dig everything and grow until full; every branch clear of those before it */
+int ants_nodes(void) { layout(); return g_nn; }
+int ants_grow_all(void) {
+    layout();
+    for (;;) { for (int i = 0; i < g_nn; i++) g_dig[i] = 1; if (!grow()) break; }
+    for (int i = 0; i < g_nn; i++) g_dig[i] = 1;
+    return g_nn;
+}
+bool ants_plan_clear(void) {
+    layout();
+    for (int i = N_NODE; i < g_nn; i++) {
+        const int p = PLAN[i].parent;
+        if (p < 0 || p >= i || !branch_fits(i, p, N[i].x, N[i].y, N[i].rx, N[i].ry)) return false;
+    }
+    return true;
+}
+
 /* THE SURFACE: the soil's top, a little uneven, and the spoil heap round the entrance growing as the colony digs */
-static float heap_h(void) { return (3 + 13 * ants_dug()) * L.k; }
-static float heap_w(void) { return (20 + 34 * ants_dug()) * L.k; }
+static float heap_amt(void) { return fminf(1.4f, ants_dug() + 0.025f * grown_dug()); }   /* (the branches add to it, a little) */
+static float heap_h(void) { return (3 + 13 * heap_amt()) * L.k; }
+static float heap_w(void) { return (20 + 34 * heap_amt()) * L.k; }
 static float surf_at(float x) {
     const float k = L.k;
     float y = L.surf + 1.2f * k * sinf(x * 0.05f / k) + 0.7f * k * sinf(x * 0.13f / k + 1.0f);
@@ -180,6 +289,7 @@ float ants_surface_y(float x) { layout(); return surf_at(x); }
 static float sx_at(float u) { return L.sx0 + (L.sx1 - L.sx0) * u; }
 #define U_MIDDEN  0.06f
 #define U_FEEDER  0.17f
+#define U_SEEDS   0.235f
 #define U_SUGAR   0.28f
 #define U_MOSS    0.40f
 #define U_TWIG    0.60f
@@ -189,6 +299,7 @@ static float sx_at(float u) { return L.sx0 + (L.sx1 - L.sx0) * u; }
 static float feeder_x(void) { return sx_at(U_FEEDER); }
 static float tube_x0(void)  { return sx_at(U_TUBE0); }      /* the cotton's end */
 static float tube_x1(void)  { return sx_at(U_TUBE1); }
+static float seeds_x(void)  { return sx_at(U_SEEDS); }
 /* the twig (the shop's): leaning on the surface, its foot right, its top left */
 static void twig_ends(float *x0, float *y0, float *x1, float *y1) { *x0 = sx_at(U_TWIG); *y0 = surf_at(*x0); *x1 = *x0 - 34 * L.k; *y1 = *y0 - 40 * L.k; }
 
@@ -197,10 +308,11 @@ static void twig_ends(float *x0, float *y0, float *x1, float *y1) { *x0 = sx_at(
 enum { LOC_SURF, LOC_NODE, LOC_SEG, LOC_FINGER, LOC_TWIG };          /* where an ant is: on the surface, in a node (a room or a
                                                                          junction), in a tunnel being dug (at its face), on the
                                                                          keeper's finger, on the twig */
-enum { ACT_STAND, ACT_EAT, ACT_DRINK, ACT_SLEEP, ACT_GROOM, ACT_DIG, ACT_TEND, ACT_GREET, ACT_PUSH, ACT_NIBBLE, ACT_CLING };
-enum { JOB_NONE, JOB_HAUL_GET, JOB_HAUL_DROP, JOB_STOCK };          /* a two-leg errand: to the face for a grain, then the heap;
-                                                                         the feeder's crumb down to the store */
-enum { CARRY_NONE, CARRY_GRAIN, CARRY_FOOD };
+enum { ACT_STAND, ACT_EAT, ACT_DRINK, ACT_SLEEP, ACT_GROOM, ACT_DIG, ACT_TEND, ACT_GREET, ACT_PUSH, ACT_NIBBLE, ACT_CLING, ACT_PICK };
+enum { JOB_NONE, JOB_HAUL_GET, JOB_HAUL_DROP, JOB_STOCK, JOB_SEED_GET };   /* a two-leg errand: to the face for a grain, then the
+                                                                         heap; the feeder's crumb (or a seed from the dish) down
+                                                                         to the store */
+enum { CARRY_NONE, CARRY_GRAIN, CARRY_FOOD, CARRY_SEED };
 #define MAXP 24
 #define ANT_UP 3.3f          /* the feet below the body's middle (x the ant's scale) */
 
@@ -227,7 +339,12 @@ static ant_t A[N_FISH_SLOTS];
 #define WATER_PER_S   0.0025f                /* 400 s of drinking to a full tube */
 #define FROM_YOU_SIPS 4                      /* a refill is a feeding: its first sips are meals from you */
 #define STORE_MAX     24
-static struct { float honey, water; int n; float dx[DROP_MAX]; uint8_t kind[DROP_MAX]; int from_you; int stored; } C = { 1, 1, 0, {0}, {0}, 0, 0 };
+/* THE SEEDS (phase 2, the shop's): a jar lid of grass seeds on the top. The harvesters (the slender family: pavement
+ * ants, harvesters, fire ants) carry them down to the store, one at a time; the others now and then. A stored seed is a
+ * meal; a tap on the lid fills it again */
+#define SEED_DISH      12
+#define SEED_STORE_MAX 24
+static struct { float honey, water; int n; float dx[DROP_MAX]; uint8_t kind[DROP_MAX]; int from_you; int stored; int seeds, seeds_stored; } C = { 1, 1, 0, {0}, {0}, 0, 0, SEED_DISH, 0 };
 static float g_drop_in[N_FISH_SLOTS];
 static float g_cover;                         /* THE COVER: 0 off .. 1 down */
 #define COVER_S 1.2f
@@ -289,9 +406,9 @@ static const struct { const char *name, *w1, *w2; } ANT_ITEM[SD_ITEM_COUNT] = {
     /* 9 VOLCANO */ { "PEBBLE",      "A ROUND PEBBLE,",            "THEY HEAVE IT ALONG THE TOP" },
     /* 10 CRAB   */ { NULL, NULL, NULL },
     /* 11 OCTOPUS*/ { NULL, NULL, NULL },
-    /* 12 TREE   */ { NULL, NULL, NULL },
+    /* 12 TREE   */ { "SEEDS",       "A LID OF GRASS SEEDS,",      "THE HARVESTERS STORE THEM" },
 };
-enum { IT_CLOVER = 0, IT_SUGAR = 1, IT_TWIG = 2, IT_MOSS = 3, IT_SPONGE = 4, IT_LENS = 7, IT_PEBBLE = 9 };
+enum { IT_CLOVER = 0, IT_SUGAR = 1, IT_TWIG = 2, IT_MOSS = 3, IT_SPONGE = 4, IT_LENS = 7, IT_PEBBLE = 9, IT_SEEDS = 12 };
 const sd_item_t *cage_item(int i) {
     static sd_item_t it[SD_ITEM_COUNT];
     if (i < 0 || i >= SD_ITEM_COUNT) return NULL;
@@ -302,6 +419,13 @@ const sd_item_t *cage_item(int i) {
 }
 bool cage_item_hidden(int i) { return g_on && i >= 0 && i < SD_ITEM_COUNT && !ANT_ITEM[i].name; }
 static bool has(const tank_t *t, int i) { return (t->sd_unlocks & SD_ITEMS[i].bit) && !(t->sd_shelved & SD_ITEMS[i].bit); }
+static bool harvester(const fish_t *f) { return f->shape % SHAPE_N == SHAPE_SLENDER; }
+/* an ant off to the seed dish: a harvester most times, another now and then - while the dish has seeds and the store room */
+static bool seeds_wanted(const tank_t *t, const fish_t *f) {
+    return has(t, IT_SEEDS) && C.seeds > 0 && C.seeds_stored < SEED_STORE_MAX && usable(role_node(R_STORE)) && rnd() < (harvester(f) ? 0.7f : 0.15f);
+}
+int ants_seeds(void) { return C.seeds; }
+int ants_seeds_stored(void) { return C.seeds_stored; }
 
 /* THE SOILS: the backgrounds, what fills the farm between its panes (the cage's walls, the tank's waters) */
 static const struct { const char *name, *w1, *w2; uint32_t top, bot; } SOIL[BG_N] = {
@@ -333,10 +457,36 @@ static void pebble_tick(float dt) {
 }
 
 /* THE NURSERY (breeding): the courting pair goes to the nursery together; the spawning (progression.c's) has them
- * side by side by the egg pile - tank.c counts the dance there (cage_nest_site) - and eggs appear. The young ant
- * hatches as a larva in the nursery and is tended there a while before it walks out, pale, a callow worker */
-#define NEST_LARVA_S 75.0f
+ * side by side by the egg pile - tank.c counts the dance there (cage_nest_site) - and eggs appear.
+ * THE BROOD IN STAGES (phase 2): the young ant is born an EGG in the nursery, hatches a LARVA that grows as the nurses
+ * feed it, spins a COCOON (the pupa), and comes out a CALLOW - pale, still soft - that stays a little before it walks
+ * out to work. The nurses (the ants tending the nursery) go to the brood; the brood is fed by them, never hungry */
+#define EGG_S    40.0f
+#define LARVA_S  120.0f
+#define PUPA_S   90.0f
+#define CALLOW_S 30.0f
+#define NEST_S   (EGG_S + LARVA_S + PUPA_S + CALLOW_S)
+enum { BROOD_NONE, BROOD_EGG, BROOD_LARVA, BROOD_PUPA, BROOD_CALLOW };
 static float g_since_spawn = 1e9f, g_eggs;
+static struct { uint32_t uid; float nest_s; } g_brood_kept[N_FISH_SLOTS];   /* the brood as loaded, taken up as each ant starts */
+static int brood_of(const ant_t *a) {
+    if (a->nest_s <= 0) return BROOD_NONE;
+    const float e = NEST_S - a->nest_s;
+    return e < EGG_S ? BROOD_EGG : e < EGG_S + LARVA_S ? BROOD_LARVA : e < EGG_S + LARVA_S + PUPA_S ? BROOD_PUPA : BROOD_CALLOW;
+}
+static float larva_grown(const ant_t *a) { return clampf((NEST_S - a->nest_s - EGG_S) / LARVA_S, 0, 1); }
+static int brood_any(int self) {                 /* one of the brood still in the nursery (egg, larva, cocoon), or -1 */
+    int pick[N_FISH_SLOTS], n = 0;
+    for (int j = 0; j < N_FISH_SLOTS; j++) if (j != self && A[j].init && brood_of(&A[j]) >= BROOD_EGG && brood_of(&A[j]) <= BROOD_PUPA) pick[n++] = j;
+    return n ? pick[(int)(rnd() * n) % n] : -1;
+}
+bool ants_ant_nursing(int i) {                    /* (tests) at the nursery's brood, tending it */
+    if (i < 0 || i >= N_FISH_SLOTS || !A[i].init || A[i].walking || A[i].act != ACT_TEND || A[i].nest_s > 0 || A[i].loc != LOC_NODE) return false;
+    for (int j = 0; j < N_FISH_SLOTS; j++)
+        if (j != i && A[j].init && A[j].nest_s > 0 && A[j].node == A[i].node && fabsf(A[j].x - A[i].x) < 14 * L.k) return true;
+    return false;
+}
+int ants_brood_stage(int i) { return i >= 0 && i < N_FISH_SLOTS && A[i].init ? brood_of(&A[i]) : BROOD_NONE; }
 
 /* THE FINGER (hand-taming): a finger held still in the air over the soil for FINGER_AFTER_S is a place for up to
  * FINGER_SEATS ants that trust the keeper FINGER_TRUST or more and are not too hungry: they climb onto it, one each
@@ -382,7 +532,7 @@ static void walk_to(ant_t *a, const fish_t *f, int loc, int node, float x) {
         else if (fl == LOC_SEG) addn(a, PLAN[a->node].parent);
         /* through the tree: up from one anchor to the common node, down to the other */
         const int ka = anchor(fl, a->node), kb = target_on_top ? 0 : anchor(loc, node);
-        int up_a[N_NODE], na = 0, up_b[N_NODE], nb = 0;
+        int up_a[N_MAX], na = 0, up_b[N_MAX], nb = 0;
         for (int n = ka; n >= 0; n = PLAN[n].parent) up_a[na++] = n;
         for (int n = kb; n >= 0; n = PLAN[n].parent) up_b[nb++] = n;
         int lca = 0;
@@ -440,8 +590,9 @@ static void choose(const tank_t *t, int i) {
         for (int q = 0; q < MAX_FOOD; q++)
             if (t->food[q].alive && t->food[q].age > 0.5f && t->food[q].y >= surf_at(t->food[q].x) - 3 * k) { const float d = fabsf(t->food[q].x - a->x); if (d < bd) { bd = d; best = q; } }
         if (best >= 0) { x = t->food[best].x; act = ACT_EAT; break; }                          /* a crumb on the top */
+        if (harvester(f) && C.seeds_stored > 0 && usable(role_node(R_STORE)) && rnd() < 0.4f) { loc = LOC_NODE; node = role_node(R_STORE); x = room_spot(node, -1e9f); act = ACT_EAT; break; }   /* (its seeds) */
         if (C.honey > 0.01f) { x = surf_spot(t, i, feeder_x() + (rnd() < 0.5f ? -1 : 1) * 11 * k, 8 * k); face = x < feeder_x() ? 1 : -1; act = ACT_EAT; break; }
-        if (C.stored > 0) { loc = LOC_NODE; node = room_for(R_STORE); x = room_spot(node, -1e9f); act = ACT_EAT; break; }
+        if ((C.stored > 0 || C.seeds_stored > 0) && usable(role_node(R_STORE))) { loc = LOC_NODE; node = role_node(R_STORE); x = room_spot(node, -1e9f); act = ACT_EAT; break; }
         for (int m = 0; m < GRASS_N; m++) if (grass_len(t, m) > 0.04f * TANK_H) { x = grass_x(m) + (rnd() < 0.5f ? -1 : 1) * 4 * k; face = x < grass_x(m) ? 1 : -1; act = ACT_NIBBLE; break; }
         if (act == ACT_STAND) { x = surf_spot(t, i, feeder_x() + 11 * k, 8 * k); face = -1; act = ACT_EAT; }   /* (at the empty cap: it waits) */
         break; }
@@ -464,6 +615,8 @@ static void choose(const tank_t *t, int i) {
         } else { loc = LOC_NODE; node = room_for(R_REST); x = room_spot(node, -1e9f); }
         break; }
     case GOAL_INSPECT_REEF: {
+        const int b = brood_any(i);                                                              /* a nurse: to the brood */
+        if (b >= 0 && rnd() < 0.6f) { loc = LOC_NODE; node = A[b].node; x = room_spot(node, A[b].x + (rnd() < 0.5f ? -1 : 1) * 8 * k); face = x < A[b].x ? 1 : -1; act = ACT_TEND; break; }
         const float r = rnd();
         if (r < 0.2f && has(t, IT_TWIG)) { loc = LOC_TWIG; act = ACT_STAND; break; }
         if (r < 0.3f && has(t, IT_MOSS)) { x = sx_at(U_MOSS) + 10 * k; face = -1; act = ACT_GROOM; break; }
@@ -472,20 +625,23 @@ static void choose(const tank_t *t, int i) {
     case GOAL_REST:
         loc = LOC_NODE; node = room_for(R_REST); x = room_spot(node, -1e9f); act = ACT_SLEEP; break;
     case GOAL_DART_PLAY:
+        if (seeds_wanted(t, f)) { x = surf_spot(t, i, seeds_x() + (rnd() < 0.5f ? -1 : 1) * 8 * k, 6 * k); face = x < seeds_x() ? 1 : -1; act = ACT_PICK; job = JOB_SEED_GET; break; }   /* a seed for the store */
         if (has(t, IT_PEBBLE) && rnd() < 0.4f) { pebble_tick(0); x = g_peb_x + (rnd() < 0.5f ? -1 : 1) * 8 * k; face = g_peb_x > x ? 1 : -1; act = ACT_PUSH; break; }
         if (nf > 0) { loc = LOC_SEG; node = fr[(int)(rnd() * nf) % nf]; act = ACT_DIG; job = JOB_HAUL_GET; break; }   /* a grain for the heap */
         x = sx_at(rndr(0.1f, 0.9f)); break;                                                                      /* a run along the top */
     case GOAL_EXPLORE: default:
+        if (rnd() < (harvester(f) ? 0.5f : 0.3f) && seeds_wanted(t, f)) { x = surf_spot(t, i, seeds_x() + (rnd() < 0.5f ? -1 : 1) * 8 * k, 6 * k); face = x < seeds_x() ? 1 : -1; act = ACT_PICK; job = JOB_SEED_GET; break; }
         if (nf > 0 && rnd() < 0.65f) { loc = LOC_SEG; node = fr[(int)(rnd() * nf) % nf]; act = ACT_DIG; break; }  /* dig */
         if (has(t, IT_TWIG) && rnd() < 0.2f) { loc = LOC_TWIG; break; }
         if (has(t, IT_PEBBLE) && rnd() < 0.25f) { pebble_tick(0); x = g_peb_x + (rnd() < 0.5f ? -1 : 1) * 8 * k; face = g_peb_x > x ? 1 : -1; act = ACT_PUSH; break; }   /* the pebble */
         if (rnd() < 0.5f) { x = sx_at(rndr(0.08f, 0.92f)); break; }                                                 /* the top */
-        {   int pick[N_NODE], np = 0; for (int n = 1; n < N_NODE; n++) if (usable(n)) pick[np++] = n;              /* a dug place below */
+        {   int pick[N_MAX], np = 0; for (int n = 1; n < g_nn; n++) if (usable(n)) pick[np++] = n;              /* a dug place below */
             if (np) { loc = LOC_NODE; node = pick[(int)(rnd() * np) % np]; x = is_room(node) ? room_spot(node, -1e9f) : N[node].x; } }
         break;
     }
     /* a room being dug (its tunnel done): dig its walls from inside it */
     if (loc == LOC_SEG && g_dig[node] >= tun_frac(node) - 1e-4f) { loc = LOC_NODE; x = room_spot(node, N[node].x + (rnd() < 0.5f ? -1 : 1) * 1e4f); face = x > N[node].x ? 1 : -1; }
+    if (loc == LOC_SURF && a->loc == LOC_SURF && fabsf(x - a->x) > 60 * k && rnd() < 0.08f) hear(SND_PATTER, 244 + (int)(rnd() * 30));   /* (feet, along the top) */
     walk_to(a, f, loc, node, x);
     a->goal = (int)f->goal.id; a->job = job; a->face_at = face;
     a->act = act;                             /* (what it will do on arrival: walking shows it walking) */
@@ -507,16 +663,18 @@ static void arrive(tank_t *t, int i) {
     if (a->face_at) a->face = a->face_at;
     a->dwell = dwell_for(a->goal, a->act);
     if (a->job == JOB_HAUL_GET) a->dwell = rndr(1.5f, 2.5f);           /* a grain, quickly */
+    if (a->job == JOB_SEED_GET) a->dwell = rndr(1.2f, 2.2f);           /* a seed picked from the lid */
     if (a->job == JOB_HAUL_DROP) {                                      /* the grain onto the heap */
         a->carry = CARRY_NONE; a->job = JOB_NONE; a->act = ACT_STAND; a->dwell = rndr(0.5f, 1.5f);
     }
     if (a->job == JOB_STOCK) {                                          /* the crumb into the store */
         if (a->carry == CARRY_FOOD && C.stored < STORE_MAX) C.stored++;
+        if (a->carry == CARRY_SEED && C.seeds_stored < SEED_STORE_MAX) C.seeds_stored++;
         a->carry = CARRY_NONE; a->job = JOB_NONE; a->act = ACT_STAND; a->dwell = rndr(1, 3);
     }
-    if (a->act == ACT_PUSH && has(t, IT_PEBBLE) && fabsf(a->x - g_peb_x) < 14 * L.k) { g_peb_v = (g_peb_x >= a->x ? 1 : -1) * rndr(25, 45) * L.k; hear(SND_PLOP, 200); }
+    if (a->act == ACT_PUSH && has(t, IT_PEBBLE) && fabsf(a->x - g_peb_x) < 14 * L.k) { g_peb_v = (g_peb_x >= a->x ? 1 : -1) * rndr(25, 45) * L.k; hear(SND_KNOCK, 236 + (int)(rnd() * 40)); }
     if (a->loc == LOC_FINGER) { a->act = ACT_CLING; a->face = a->seat == 0 ? 1 : -1; }
-    if (a->carry == CARRY_GRAIN && a->job == JOB_NONE) a->carry = CARRY_NONE;   /* (an errand given up: the grain dropped) */
+    if (a->carry != CARRY_NONE && a->job == JOB_NONE) a->carry = CARRY_NONE;    /* (an errand given up: what it carried, dropped) */
 }
 
 static void ant_start(const tank_t *t, int i) {
@@ -564,6 +722,10 @@ void cage_tick(tank_t *t, float dt) {
     layout();
     g_clock += dt;
     if (g_dig[0] < 1 || g_dig[1] < 1) { g_dig[0] = 1; g_dig[1] = 1; }
+    if (!g_full && g_nn < N_MAX) {                                      /* THE PLAN GROWS ON: all of it dug, a new branch */
+        bool all = true; for (int i = 1; i < g_nn && all; i++) all = g_dig[i] >= 1;
+        if (all) grow();
+    }
     pebble_tick(dt);
     memset(t->algae, 0, sizeof t->algae);              /* (the farm's glass is never filmed: its mess is the refuse on top) */
     {   const float want = t->night ? 1.0f : 0.0f, step = dt / COVER_S;
@@ -603,7 +765,7 @@ void cage_tick(tank_t *t, float dt) {
             a->seat = taken[0] ? 1 : 0; taken[a->seat] = true;
             walk_to(a, &t->fish[best], LOC_FINGER, 0, g_finger_x);
             a->goal = (int)t->fish[best].goal.id; a->job = JOB_NONE; a->act = ACT_CLING; a->face_at = 0;
-            hear(SND_INVESTIGATE, 280);
+            hear(SND_PATTER, 270);
             seated++;
         }
     }
@@ -613,10 +775,15 @@ void cage_tick(tank_t *t, float dt) {
         fish_t *f = &t->fish[i];
         if (!a->init || a->uid != f->uid) {
             ant_start(t, i);
-            if (g_since_spawn < 3 && f->stage == STAGE_FRY) {           /* born of the spawning: a larva in the nursery */
-                const int n = nest_node();
-                a->loc = LOC_NODE; a->node = n; a->x = N[n].x + rndr(-4, 4) * L.k; a->y = floor_of(n) - 2 * L.k;
-                a->nest_s = NEST_LARVA_S; a->face = 1; g_eggs = 0; g_since_spawn = 1e9f;
+            float nest = 0;
+            if (g_since_spawn < 3 && f->stage == STAGE_FRY) { nest = NEST_S; g_eggs = 0; g_since_spawn = 1e9f; }   /* born of the spawning: an egg */
+            for (int k = 0; k < N_FISH_SLOTS; k++)                       /* (brood as loaded: where it had got to) */
+                if (g_brood_kept[k].uid && g_brood_kept[k].uid == f->uid) { nest = g_brood_kept[k].nest_s; g_brood_kept[k].uid = 0; }
+            if (nest > 0) {                                              /* in the nursery, left of the queen's egg pile */
+                const int n = nest_node(); int sib = 0;
+                for (int j = 0; j < N_FISH_SLOTS; j++) if (j != i && A[j].init && A[j].nest_s > 0) sib++;
+                a->loc = LOC_NODE; a->node = n; a->x = N[n].x - (15 + 6 * (sib % 3)) * L.k; a->y = floor_of(n) - ANT_UP * ant_scale(f);
+                a->nest_s = nest; a->face = 1;
             }
         }
         a->anim += dt;
@@ -650,11 +817,12 @@ void cage_tick(tank_t *t, float dt) {
                 const int n = nest_node();
                 if (a->loc != LOC_NODE || a->node != n || fabsf(a->x - px) > 4 * L.k) { walk_to(a, f, LOC_NODE, n, px); a->act = ACT_TEND; a->job = JOB_NONE; a->face_at = pf; }
                 else { a->face = pf; a->act = ACT_TEND; a->dwell = fmaxf(a->dwell, 1); }
-            } else if (a->nest_s > 0) {                                  /* a larva, tended in the nursery */
-                a->dwell = fmaxf(a->dwell, 1);
+            } else if (a->nest_s > 0) {                                  /* the brood, tended in the nursery: fed by the nurses */
+                a->dwell = fmaxf(a->dwell, 1); a->act = ACT_STAND;
+                f->hunger = fminf(f->hunger, 3.0f);
             } else if (a->act == ACT_DIG) {                              /* DIGGING: the face moves on as it digs */
                 const int n = a->node;
-                if (n > 0 && n < N_NODE && g_dig[n] < 1 && !t->night) {
+                if (n > 0 && n < g_nn && g_dig[n] < 1 && !t->night) {
                     const bool tunnel = a->loc == LOC_SEG;
                     const float before = g_dig[n], lim = tunnel ? tun_frac(n) : 1.0f;
                     g_dig[n] = fminf(lim, g_dig[n] + dt / (tun_cost(n) + room_cost(n)) * (0.6f + 0.4f * f->energy / 10.0f));
@@ -664,7 +832,7 @@ void cage_tick(tank_t *t, float dt) {
                         a->x = ex - dx / d * back; a->y = ey - dy / d * back; if (d > 1) face_and_tilt(a, dx, dy);
                         if (g_dig[n] >= lim - 1e-4f) a->loc = LOC_NODE;          /* (the tunnel through: it stands in the node) */
                     }
-                    if ((a->dig_snd -= dt) <= 0) { a->dig_snd = rndr(5, 9); hear(SND_WIPE, 150 + (int)(rnd() * 30)); }
+                    if ((a->dig_snd -= dt) <= 0) { a->dig_snd = rndr(5, 9); hear(SND_SCRATCH, 236 + (int)(rnd() * 40)); }
                     if (g_dig[n] >= lim - 1e-4f && before < lim - 1e-4f) a->dwell = fminf(a->dwell, 0.4f);   /* that stretch done */
                 } else a->dwell = fminf(a->dwell, 0.3f);
                 if (a->dwell <= 0) {
@@ -673,6 +841,15 @@ void cage_tick(tank_t *t, float dt) {
                         walk_to(a, f, LOC_SURF, 0, N[0].x + (rnd() < 0.5f ? -1 : 1) * rndr(0.3f, 0.8f) * heap_w());
                         a->job = JOB_HAUL_DROP; a->act = ACT_STAND; a->face_at = 0;
                     } else choose(t, i);
+                }
+            } else if (a->job == JOB_SEED_GET) {                         /* at the seed dish: a seed, down to the store */
+                if (a->dwell <= 0) {
+                    const int st = role_node(R_STORE);
+                    if (C.seeds > 0 && usable(st) && C.seeds_stored < SEED_STORE_MAX) {
+                        C.seeds--; a->carry = CARRY_SEED;
+                        walk_to(a, f, LOC_NODE, st, room_spot(st, -1e9f));
+                        a->job = JOB_STOCK; a->act = ACT_STAND; a->face_at = 0;
+                    } else { a->job = JOB_NONE; choose(t, i); }
                 }
             } else if (a->dwell <= 0) {
                 const bool stay = (a->loc == LOC_FINGER && g_finger) || (!changed && (a->goal == GOAL_REST || a->goal == GOAL_INSPECT_REEF ||
@@ -689,11 +866,11 @@ void cage_tick(tank_t *t, float dt) {
             if (a->act == ACT_EAT && !a->walking) {                      /* a sip: food at its mouth, which tank.c eats as a meal */
                 const bool at_cap = a->loc == LOC_SURF && fabsf(a->x - feeder_x()) < 20 * L.k;
                 const bool at_store = a->loc == LOC_NODE && PLAN[a->node].role == R_STORE;
-                if (f->hunger > 1.5f && (at_cap ? C.honey > 0 : at_store ? C.stored > 0 : false)) {
+                if (f->hunger > 1.5f && (at_cap ? C.honey > 0 : at_store ? C.stored + C.seeds_stored > 0 : false)) {
                     static float sip_t[N_FISH_SLOTS]; sip_t[i] += dt;
                     if (sip_t[i] > 1.4f) {
                         sip_t[i] = 0;
-                        if (at_store) { C.stored--; f->hunger = fmaxf(0, f->hunger - 1.2f); }   /* (below the top: eaten from the store) */
+                        if (at_store) { if (C.stored > 0) C.stored--; else C.seeds_stored--; f->hunger = fmaxf(0, f->hunger - 1.2f); }   /* (below the top: eaten from the store) */
                         else for (int q = 0; q < MAX_FOOD; q++) {
                             food_t *p = &t->food[q];
                             if (p->alive) continue;
@@ -741,6 +918,7 @@ static void flip_light(tank_t *t) {
     else { t->idle_s = (float)t->light_idle_s + 1; t->still_hush = STILL_HUSH_S; }
 }
 static void feeder_box(float *x0, float *y0, float *x1, float *y1) { const float x = feeder_x(), y = surf_at(x); *x0 = x - 9 * L.k; *x1 = x + 9 * L.k; *y0 = y - 6 * L.k; *y1 = y + 2 * L.k; }
+static void seeds_box(float *x0, float *y0, float *x1, float *y1) { const float x = seeds_x(), y = surf_at(x); *x0 = x - 6 * L.k; *x1 = x + 6 * L.k; *y0 = y - 5 * L.k; *y1 = y + 2 * L.k; }
 static void tube_box(float *x0, float *y0, float *x1, float *y1) { *x0 = tube_x0(); *x1 = tube_x1(); *y1 = surf_at((*x0 + *x1) / 2) + 1 * L.k; *y0 = *y1 - 11 * L.k; }
 bool cage_tap(tank_t *t, float x, float y) {
     if (!g_on) return false;
@@ -765,6 +943,10 @@ bool cage_tap(tank_t *t, float x, float y) {
         C.water = 1;
         tank_handled(t); tank_emit(TEV_FEED, -1); hear(SND_SPLASH, 300);
         return true;
+    }
+    if (has(t, IT_SEEDS)) {                                                       /* the seed lid: filled */
+        seeds_box(&x0, &y0, &x1, &y1);
+        if (in_box(x, y, x0 - 3 * k, y0 - 10 * k, x1 + 3 * k, y1 + 6 * k)) { C.seeds = SEED_DISH; tank_handled(t); hear(SND_PATTER, 300); return true; }
     }
     return false;
 }
@@ -991,6 +1173,7 @@ int cage_autokeep(tank_t *t) {
     if (!t->autofeed_off && C.honey < AK_CAGE_LOW) { C.honey = 1; did |= 1; }
     if (C.water < AK_CAGE_LOW) { C.water = 1; did |= 2; }
     if (C.n >= AK_CAGE_DIRTY) { C.n = 0; did |= 4; }
+    if (has(t, IT_SEEDS) && C.seeds == 0) { C.seeds = SEED_DISH; did |= 8; }   /* (the seed lid, empty) */
     return did;
 }
 bool cage_bird_bathing(int i) { return i >= 0 && i < N_FISH_SLOTS && A[i].init && !A[i].walking && A[i].act == ACT_DRINK; }
@@ -1005,6 +1188,7 @@ float cage_seed_level(void) { return C.honey; }
 float cage_water_level(void) { return C.water; }
 int   cage_droppings(void) { return C.n; }
 void  cage_seed_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; feeder_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
+void  ants_seeds_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; seeds_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
 void  cage_water_spot(float *x, float *y) { layout(); float x0, y0, x1, y1; tube_box(&x0, &y0, &x1, &y1); *x = (x0 + x1) / 2; *y = (y0 + y1) / 2; }
 void  cage_set_swing_x(float x) {
     layout();
@@ -1026,37 +1210,74 @@ void ants_shape_pick(bool wide) { if (g_shape_offer && wide != WIDE_FARM) g_shap
 int  ants_shape_take(void) { const int a = g_shape_ask; g_shape_ask = -1; return a; }
 void ants_new_farm(void) {
     layout();
-    C.honey = 1; C.water = 1; C.n = 0; C.from_you = 0; C.stored = 0;
-    g_entr_u = 0.5f; plan_layout();
+    C.honey = 1; C.water = 1; C.n = 0; C.from_you = 0; C.stored = 0; C.seeds = SEED_DISH; C.seeds_stored = 0;
+    plan_reset(); g_entr_u = 0.5f; plan_layout();
     memset(g_dig, 0, sizeof g_dig); g_dig[0] = g_dig[1] = 1;
+    memset(g_brood_kept, 0, sizeof g_brood_kept);
     g_peb_x = -1; g_eggs = 0;
     for (int i = 0; i < N_FISH_SLOTS; i++) A[i].init = false;
 }
 
-/* the chores' state, and the tunnels: kept beside the save */
-typedef struct { uint32_t magic; float honey, water; int32_t n; uint16_t x[DROP_MAX]; uint8_t kind[DROP_MAX]; float entr; float dig[N_NODE]; int32_t stored; } farm_save_t;
-#define FARM_MAGIC 0x31464150u   /* "PAF1" */
+/* the chores' state, and the tunnels: kept beside the save. PAF2 (phase 2) adds the branches grown on, the seeds and the
+ * brood to phase 1's PAF1, which is still read (a farm from then has no branches, a full seed lid and no brood) */
+typedef struct { uint32_t magic; float honey, water; int32_t n; uint16_t x[DROP_MAX]; uint8_t kind[DROP_MAX]; float entr; float dig[N_NODE]; int32_t stored; } farm_save1_t;
+typedef struct {
+    farm_save1_t a;
+    int32_t nn;                                                                    /* the plan's nodes: N_NODE .. N_MAX */
+    struct { float du, v, rx, ry, dig; int8_t parent; uint8_t role; uint8_t pad[2]; } br[N_MAX - N_NODE];   /* the branches */
+    int32_t seeds, seeds_stored;
+    struct { uint32_t uid; float nest_s; } brood[N_FISH_SLOTS];
+} farm_save_t;
+#define FARM_MAGIC1 0x31464150u   /* "PAF1" */
+#define FARM_MAGIC  0x32464150u   /* "PAF2" */
+_Static_assert(sizeof(farm_save_t) <= 1024, "the farm's state must fit the platforms' 1024-byte buffer (sim/main.c sim_cage_save)");
 int  cage_state_size(void) { return (int)sizeof(farm_save_t); }
 void cage_state_get(void *buf) {
     layout();
     farm_save_t S; memset(&S, 0, sizeof S);
-    S.magic = FARM_MAGIC; S.honey = C.honey; S.water = C.water; S.n = C.n; S.entr = g_entr_u; S.stored = C.stored;
-    for (int i = 0; i < C.n; i++) { const float u = (C.dx[i] - L.sx0) / (L.sx1 - L.sx0); S.x[i] = (uint16_t)(65535 * clampf(u, 0, 1)); S.kind[i] = C.kind[i]; }
-    for (int i = 0; i < N_NODE; i++) S.dig[i] = g_dig[i];
+    S.a.magic = FARM_MAGIC; S.a.honey = C.honey; S.a.water = C.water; S.a.n = C.n; S.a.entr = g_entr_u; S.a.stored = C.stored;
+    for (int i = 0; i < C.n; i++) { const float u = (C.dx[i] - L.sx0) / (L.sx1 - L.sx0); S.a.x[i] = (uint16_t)(65535 * clampf(u, 0, 1)); S.a.kind[i] = C.kind[i]; }
+    for (int i = 0; i < N_NODE; i++) S.a.dig[i] = g_dig[i];
+    S.nn = g_nn;
+    for (int i = N_NODE; i < g_nn; i++) {
+        S.br[i - N_NODE].du = PLAN[i].du; S.br[i - N_NODE].v = PLAN[i].v; S.br[i - N_NODE].rx = PLAN[i].rx; S.br[i - N_NODE].ry = PLAN[i].ry;
+        S.br[i - N_NODE].dig = g_dig[i]; S.br[i - N_NODE].parent = (int8_t)PLAN[i].parent; S.br[i - N_NODE].role = PLAN[i].role;
+    }
+    S.seeds = C.seeds; S.seeds_stored = C.seeds_stored;
+    int nb = 0;
+    for (int i = 0; i < N_FISH_SLOTS && nb < N_FISH_SLOTS; i++) if (A[i].init && A[i].nest_s > 0) { S.brood[nb].uid = A[i].uid; S.brood[nb].nest_s = A[i].nest_s; nb++; }
+    for (int k = 0; k < N_FISH_SLOTS && nb < N_FISH_SLOTS; k++) if (g_brood_kept[k].uid) { S.brood[nb].uid = g_brood_kept[k].uid; S.brood[nb].nest_s = g_brood_kept[k].nest_s; nb++; }   /* (loaded, not yet started) */
     memcpy(buf, &S, sizeof S);
 }
 bool cage_state_set(const void *buf, int n) {
-    if (n != (int)sizeof(farm_save_t)) return false;
-    farm_save_t S; memcpy(&S, buf, sizeof S);
-    if (S.magic != FARM_MAGIC || S.n < 0 || S.n > DROP_MAX || !(S.honey >= 0 && S.honey <= 1) || !(S.water >= 0 && S.water <= 1) ||
-        !(S.entr >= 0 && S.entr <= 1) || S.stored < 0 || S.stored > STORE_MAX) return false;
-    for (int i = 0; i < N_NODE; i++) if (!(S.dig[i] >= 0 && S.dig[i] <= 1)) return false;
+    farm_save_t S; memset(&S, 0, sizeof S);
+    if (n == (int)sizeof(farm_save1_t)) { memcpy(&S.a, buf, sizeof S.a); if (S.a.magic != FARM_MAGIC1) return false; S.nn = N_NODE; S.seeds = SEED_DISH; }
+    else if (n == (int)sizeof S) { memcpy(&S, buf, sizeof S); if (S.a.magic != FARM_MAGIC) return false; }
+    else return false;
+    if (S.a.n < 0 || S.a.n > DROP_MAX || !(S.a.honey >= 0 && S.a.honey <= 1) || !(S.a.water >= 0 && S.a.water <= 1) ||
+        !(S.a.entr >= 0 && S.a.entr <= 1) || S.a.stored < 0 || S.a.stored > STORE_MAX) return false;
+    for (int i = 0; i < N_NODE; i++) if (!(S.a.dig[i] >= 0 && S.a.dig[i] <= 1)) return false;
+    if (S.nn < N_NODE || S.nn > N_MAX || S.seeds < 0 || S.seeds > SEED_DISH || S.seeds_stored < 0 || S.seeds_stored > SEED_STORE_MAX) return false;
+    for (int i = N_NODE; i < S.nn; i++) {
+        const int j = i - N_NODE;
+        if (S.br[j].parent < 1 || S.br[j].parent >= i || (S.br[j].role != R_NONE && S.br[j].role != R_SIDE) || !(S.br[j].dig >= 0 && S.br[j].dig <= 1) ||
+            !(S.br[j].du >= -1 && S.br[j].du <= 1) || !(S.br[j].v >= -0.2f && S.br[j].v <= 1.2f) || !(S.br[j].rx >= 0 && S.br[j].rx <= 0.2f) || !(S.br[j].ry >= 0 && S.br[j].ry <= 0.2f)) return false;
+    }
+    for (int k = 0; k < N_FISH_SLOTS; k++) if (!(S.brood[k].nest_s >= 0 && S.brood[k].nest_s <= NEST_S)) return false;
     layout();
-    C.honey = S.honey; C.water = S.water; C.n = S.n; C.from_you = 0; C.stored = S.stored;
-    g_entr_u = S.entr; plan_layout();
-    for (int i = 0; i < C.n; i++) { C.dx[i] = L.sx0 + (L.sx1 - L.sx0) * S.x[i] / 65535.0f; C.kind[i] = S.kind[i] % 3; }
-    for (int i = 0; i < N_NODE; i++) g_dig[i] = S.dig[i];
+    C.honey = S.a.honey; C.water = S.a.water; C.n = S.a.n; C.from_you = 0; C.stored = S.a.stored; C.seeds = S.seeds; C.seeds_stored = S.seeds_stored;
+    plan_reset();
+    for (int i = N_NODE; i < S.nn; i++) {
+        const int j = i - N_NODE;
+        PLAN[i].du = S.br[j].du; PLAN[i].v = S.br[j].v; PLAN[i].rx = S.br[j].rx; PLAN[i].ry = S.br[j].ry; PLAN[i].parent = S.br[j].parent; PLAN[i].role = S.br[j].role;
+        g_dig[i] = S.br[j].dig;
+    }
+    g_nn = S.nn;
+    g_entr_u = S.a.entr; plan_layout();
+    for (int i = 0; i < C.n; i++) { C.dx[i] = L.sx0 + (L.sx1 - L.sx0) * S.a.x[i] / 65535.0f; C.kind[i] = S.a.kind[i] % 3; }
+    for (int i = 0; i < N_NODE; i++) g_dig[i] = S.a.dig[i];
     g_dig[0] = g_dig[1] = 1;
+    for (int k = 0; k < N_FISH_SLOTS; k++) { g_brood_kept[k].uid = S.brood[k].nest_s > 0 ? S.brood[k].uid : 0; g_brood_kept[k].nest_s = S.brood[k].nest_s; }
     for (int i = 0; i < N_FISH_SLOTS; i++) A[i].init = false;
     return true;
 }
@@ -1192,7 +1413,7 @@ static void draw_tunnels(void) {
         const float grow = pass == 0 ? 1.6f * k : 0;
         cap_line(N[0].x, N[0].y, N[0].x, surf_at(N[0].x) + w * 0.5f, w * 0.8f + grow,               /* the entrance's shaft, up through the heap */
                  pass == 0 ? shade(soil_at(L.surf), g_gel ? 0.85f : 0.72f) : tunnel_c(L.surf));
-        for (int i = 1; i < N_NODE; i++) {
+        for (int i = 1; i < g_nn; i++) {
             if (g_dig[i] <= 0 || !reachable(PLAN[i].parent)) continue;
             const int p = PLAN[i].parent; float ex, ey; tun_end(i, &ex, &ey);
             const uint32_t c = pass == 0 ? shade(soil_at(ey), g_gel ? 0.85f : 0.72f) : tunnel_c((N[p].y + ey) * 0.5f);
@@ -1221,7 +1442,7 @@ static void draw_tunnels(void) {
 /* the faces being dug: loose grains by the end */
 static void draw_faces(void) {
     const float k = L.k;
-    for (int i = 1; i < N_NODE; i++) {
+    for (int i = 1; i < g_nn; i++) {
         if (g_dig[i] >= 1 || g_dig[i] <= 0 || !reachable(PLAN[i].parent)) continue;
         float ex, ey; tun_end(i, &ex, &ey);
         for (int g = 0; g < 4; g++) { const uint32_t h = hash2(i * 7 + g, 31); ellipse(ex + ((int)(h & 7) - 3) * 0.6f * k, ey + ((int)((h >> 3) & 7) - 2) * 0.5f * k, 0.9f * k, 0.8f * k, tint(soil_at(ey), 0.15f)); }
@@ -1314,6 +1535,16 @@ static void lens_at(float x, float y, float z) {                                
     ellipse(x - z * 0.55f, y - z * 0.85f, z * 0.29f, z * 0.29f, 0xd4e8f0);
     ellipse(x - z * 0.64f, y - z * 0.95f, z * 0.08f, z * 0.06f, 0xffffff);
 }
+static void seeds_at(float x, float y, float z, int n) {                           /* a jar lid, (x, y) its foot, heaped with seeds */
+    rect(x - z * 0.5f, y - z * 0.24f, x + z * 0.5f, y, 0x8a98a4);
+    rect(x - z * 0.5f, y - z * 0.24f, x + z * 0.5f, y - z * 0.17f, 0xb4c2cc);
+    static const signed char COL[12] = { 0, 2, 4, 1, 3, 0, 2, 4, 1, 3, 2, 2 }, ROW[12] = { 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2 };
+    for (int i = 0; i < n && i < 12; i++) {                                         /* (the heap fills from the lid up) */
+        const float sx = x - z * 0.34f + COL[i] * z * 0.17f + (ROW[i] & 1) * z * 0.04f + (i == 11) * z * 0.12f, sy = y - z * 0.27f - ROW[i] * z * 0.1f;
+        ellipse(sx, sy + z * 0.02f, z * 0.11f, z * 0.075f, 0x8a7040);
+        ellipse(sx, sy, z * 0.1f, z * 0.065f, i & 1 ? 0xe4cc94 : 0xccb070);
+    }
+}
 static void pebble_at(float x, float y, float r, float spin) {                     /* (x, y) its middle */
     ellipse(x, y, r, r * 0.9f, 0x9a9690);
     ellipse(x + cosf(spin) * r * 0.4f, y + sinf(spin) * r * 0.3f, r * 0.22f, r * 0.18f, 0x7a7670);
@@ -1325,6 +1556,7 @@ static void draw_toys(const tank_t *t) {
     if (has(t, IT_MOSS)) { const float x = sx_at(U_MOSS); moss_at(x, surf_at(x) + 1.5f * k, 18 * k, tank_coral_rgb(t)); }
     if (has(t, IT_SPONGE)) { const float x = sx_at(U_SPONGE); sponge_at(x, surf_at(x) + 1 * k, 16 * k); }
     if (has(t, IT_TWIG)) { float x0, y0, x1, y1; twig_ends(&x0, &y0, &x1, &y1); twig_at(x0, y0 + 1 * k, x1, y1, 2.6f * k); }
+    if (has(t, IT_SEEDS)) { const float x = seeds_x(); seeds_at(x, surf_at(x) + 1 * k, 13 * k, C.seeds); }
     if (has(t, IT_PEBBLE)) { const float x = g_peb_x < 0 ? sx_at(0.5f) : g_peb_x; pebble_at(x, surf_at(x) - 5.5f * k, 7 * k, g_peb_spin); }
 }
 static void draw_toys_front(const tank_t *t) {
@@ -1349,11 +1581,16 @@ static void draw_rooms_life(void) {
         const float x = N[st].x + ((i % 8) - 3.5f) * 2.6f * k + ((i / 8) & 1) * 1.3f * k, y = floor_of(st) - 0.8f * k - (i / 8) * 1.8f * k;
         ellipse(x, y, 1.4f * k, 1.1f * k, i & 1 ? 0xd8a040 : 0xc89038);
     }
+    if (usable(st)) for (int i = 0; i < C.seeds_stored; i++) {               /* ... and beside it the harvesters' seeds */
+        const float x = N[st].x - 17 * k + ((i % 6) - 2.5f) * 2.2f * k + ((i / 6) & 1) * 1.1f * k, y = floor_of(st) - 0.7f * k - (i / 6) * 1.5f * k;
+        ellipse(x, y, 1.2f * k, 0.8f * k, i & 1 ? 0xdcc490 : 0xc4a86c);
+    }
     const int nn = nest_node();
     {   const int eggs = 5 + (int)g_eggs * 3;                                  /* the nursery: the queen's eggs, piled */
         if (room_open(nn) > 0.3f || nn != role_node(R_NURSERY))
             for (int i = 0; i < eggs; i++) {
-                const float x = N[nn].x + 10 * k + ((i % 4) - 1.5f) * 2.2f * k, y = floor_of(nn) - 1.2f * k - (i / 4) * 1.8f * k;
+                const float x = N[nn].x + 10 * k + ((i % 4) - 1.5f) * 2.6f * k + ((i / 4) & 1) * 1.3f * k, y = floor_of(nn) - 1.6f * k - (i / 4) * 2.2f * k;
+                ellipse(x, y, 1.5f * k, 1.9f * k, 0xb8ae98);                          /* (an edge, so a pile reads as eggs) */
                 ellipse(x, y, 1.1f * k, 1.5f * k, 0xf8f4e8);
             } }
     draw_queen();
@@ -1370,7 +1607,7 @@ static void a_ell(const af_t *F, float x, float y, float rx, float ry, float til
 static void a_line(const af_t *F, float x0, float y0, float x1, float y1, float w, uint32_t c) { line(AXf(F, x0, y0), AYf(F, x0, y0), AXf(F, x1, y1), AYf(F, x1, y1), w * F->s, c); }
 static void a_tri(const af_t *F, float x0, float y0, float x1, float y1, float x2, float y2, uint32_t c) { tri(AXf(F, x0, y0), AYf(F, x0, y0), AXf(F, x1, y1), AYf(F, x1, y1), AXf(F, x2, y2), AYf(F, x2, y2), c); }
 
-typedef struct { float x, y, ang, anim, step; int face, act, carry; bool walking, larva, queen; } pose_t;
+typedef struct { float x, y, ang, anim, step, grown; int face, act, carry, brood; bool walking, queen; } pose_t;
 static void a_legs(const af_t *F, const pose_t *P, bool near, uint32_t c) {
     static const float CX[3] = { 1.5f, 0.8f, 0.0f }, KX[3] = { 3.1f, 0.9f, -2.3f }, FX[3] = { 4.1f, 0.9f, -3.6f };
     const bool still = !P->walking, tucked = P->act == ACT_SLEEP;
@@ -1392,13 +1629,26 @@ static void draw_ant_s(const fish_t *f, const pose_t *P, float s) {
     body = mix(body, 0xe8d8c0, callow); gast = mix(gast, 0xe8d8c0, callow);
     const uint32_t leg = shade(body, 0.8f), far = shade(leg, 0.6f), dark = 0x100c0a;
     const af_t F0 = { P->x, P->y, s, P->face, cosf(P->ang), sinf(P->ang), P->ang }, *F = &F0;
-    if (P->larva) {                                                         /* a larva: a pale curled grub */
-        for (int i = 0; i < 4; i++) a_ell(F, -2.4f + i * 1.6f, 1.6f - (i == 3) * 0.6f, 1.6f - 0.1f * i, 1.5f, 0, i & 1 ? 0xf4ecd8 : 0xfcf6e8);
-        a_ell(F, 3.3f, 0.6f, 1.0f, 0.9f, 0, 0xe8dcc0);
+    if (P->brood == BROOD_EGG) {                                            /* an egg: pearly, on end */
+        a_ell(F, 0, ANT_UP - 1.9f, 1.35f, 1.9f, 0, 0xfaf6ec);
+        a_ell(F, -0.4f, ANT_UP - 2.7f, 0.45f, 0.6f, 0, 0xffffff);
+        return;
+    }
+    if (P->brood == BROOD_LARVA) {                                          /* a larva: a pale curled grub, growing as it is fed */
+        const float g = 0.75f + 0.45f * P->grown;
+        for (int i = 0; i < 4; i++) a_ell(F, (-2.4f + i * 1.6f) * g, ANT_UP - (ANT_UP - 1.6f + (i == 3) * 0.6f) * g, (1.6f - 0.1f * i) * g, 1.5f * g, 0, i & 1 ? 0xf4ecd8 : 0xfcf6e8);
+        a_ell(F, 3.3f * g, ANT_UP - (ANT_UP - 0.6f) * g, 1.0f * g, 0.9f * g, 0, 0xe8dcc0);
+        return;
+    }
+    if (P->brood == BROOD_PUPA) {                                           /* a cocoon: a silk case, the head's end darker */
+        a_ell(F, -0.3f, ANT_UP - 1.8f, 4.4f, 1.8f, 0, 0xe4cc98);
+        a_ell(F, 3.2f, ANT_UP - 1.8f, 1.1f, 1.3f, 0, 0xc4a466);
+        for (int b = 0; b < 3; b++) a_line(F, -2.6f + b * 1.7f, ANT_UP - 3.2f, -2.8f + b * 1.7f, ANT_UP - 0.4f, 0.3f, 0xd0b47c);
+        a_ell(F, -1.2f, ANT_UP - 2.9f, 1.6f, 0.4f, 0, 0xf4e4c0);
         return;
     }
     const float hs = SPECIES[spc].head, fat = SPECIES[spc].fat * (P->queen ? 1.5f : 1.0f);
-    const bool sleep = P->act == ACT_SLEEP, busy = P->act == ACT_DIG || P->act == ACT_EAT || P->act == ACT_DRINK || P->act == ACT_NIBBLE;
+    const bool sleep = P->act == ACT_SLEEP, busy = P->act == ACT_DIG || P->act == ACT_EAT || P->act == ACT_DRINK || P->act == ACT_NIBBLE || P->act == ACT_PICK;
     const float bob = busy ? 0.35f * sinf(P->anim * 12) : 0, low = sleep ? 0.7f : 0;
     a_legs(F, P, false, far);                                               /* the far legs */
     {   /* the antennae: elbowed, waving */
@@ -1429,6 +1679,7 @@ static void draw_ant_s(const fish_t *f, const pose_t *P, float s) {
     else a_line(F, hx + 0.2f * hs, hy - 0.4f * hs, hx + 1.0f * hs, hy - 0.4f * hs, 0.3f, dark);
     if (P->carry == CARRY_GRAIN) a_ell(F, hx + 3.2f * hs, hy + 0.9f, 1.4f, 1.2f, 0, tint(g_soil_top, 0.05f));   /* in its jaws */
     if (P->carry == CARRY_FOOD) a_ell(F, hx + 3.0f * hs, hy + 0.9f, 1.3f, 1.2f, 0, 0xe0a030);
+    if (P->carry == CARRY_SEED) a_ell(F, hx + 3.1f * hs, hy + 0.9f, 1.4f, 0.85f, 0.3f, 0xd8c08a);
     a_legs(F, P, true, leg);                                                /* the near legs */
     if (P->act == ACT_DIG && !P->walking) {                                 /* digging: grains flicked back */
         for (int g = 0; g < 3; g++) {
@@ -1461,7 +1712,8 @@ static void draw_queen(void) {
 static pose_t pose_of(const ant_t *a) {
     pose_t P; memset(&P, 0, sizeof P);
     P.x = a->x; P.y = a->y; P.ang = a->ang; P.anim = a->anim; P.step = a->step; P.face = a->face;
-    P.act = a->walking ? ACT_STAND : a->act; P.carry = a->carry; P.walking = a->walking; P.larva = a->nest_s > 30;
+    P.act = a->walking ? ACT_STAND : a->act; P.carry = a->carry; P.walking = a->walking;
+    P.brood = brood_of(a); P.grown = larva_grown(a);
     return P;
 }
 
@@ -1553,6 +1805,7 @@ void cage_item_icon(uint16_t *fb, int stride, int ox, int oy, int w, int h, int 
     case IT_SPONGE: sponge_at(X + z * 0.5f, Y + z * 0.75f, z * 0.75f); break;
     case IT_LENS:   lens_at(X + z * 0.85f, Y + z * 0.92f, z * 0.95f); break;
     case IT_PEBBLE: pebble_at(X + z * 0.5f, Y + z * 0.55f, 11 * q, 0.6f); break;
+    case IT_SEEDS:  seeds_at(X + z * 0.5f, Y + z * 0.78f, z * 0.9f, SEED_DISH); break;
     default: break;
     }
 }
@@ -1616,8 +1869,12 @@ void cage_render(const tank_t *t, uint16_t *fb, int stride) {
             const fish_t *f = &t->fish[i];
             if (!a->walking && a->act == ACT_STAND && (t->night || (a->goal == GOAL_REST && f->energy < 4))) a->act = ACT_SLEEP;
             else if (a->act == ACT_SLEEP && !t->night && a->goal != GOAL_REST) a->act = ACT_STAND;
-            const pose_t P = pose_of(a);
-            draw_ant_edged(f, &P, ant_scale(f));
+            pose_t P = pose_of(a); float sc = ant_scale(f);
+            if (P.brood >= BROOD_EGG && P.brood <= BROOD_PUPA) {        /* the brood: drawn at its own size, on the nursery's floor */
+                sc = L.k * (P.brood == BROOD_EGG ? 1.5f : 1.2f);         /* (the cocoon about the size of the callow it makes) */
+                if (a->loc == LOC_NODE) P.y = floor_of(a->node) - ANT_UP * sc;
+            }
+            draw_ant_edged(f, &P, sc);
         }
     draw_glass();
     draw_frame();

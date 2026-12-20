@@ -19,6 +19,19 @@ int   ants_stored(void);
 /* (tests) the farm's places: the soil's surface at x, the feeder's (the honey cap's) and the water tube's mouth's x */
 float ants_surface_y(float x);
 
+/* PHASE 2 (tests). THE PLAN GROWS ON: the plan's nodes now (14, the plan's own, until it is all dug; then branches grow
+ * on, up to 30); dig all of it and grow branches until the soil is full (the count); every branch clear of the others.
+ * THE BROOD: ant i's stage in the nursery (0 none, 1 egg, 2 larva, 3 cocoon, 4 callow); ant i tending the brood. THE SEEDS: the seed lid's
+ * seeds and the store's, and where to tap the lid */
+int   ants_nodes(void);
+int   ants_grow_all(void);
+bool  ants_plan_clear(void);
+int   ants_brood_stage(int i);
+bool  ants_ant_nursing(int i);
+int   ants_seeds(void);
+int   ants_seeds_stored(void);
+void  ants_seeds_spot(float *x, float *y);
+
 /* THE FARM'S SHAPE (2026-12-19): TALL (portrait, the 410 x 656 world) or WIDE (landscape, a wide world). The two are
  * two builds; a new farm's WELCOME page offers the other when the platform can start it (ants_shape_offer), and the
  * keeper's pick is taken by the platform once (ants_shape_take: 1 wide, 0 tall, -1 none), which keeps it and starts the

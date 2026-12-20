@@ -207,6 +207,32 @@ int selftest_ants(void) {
         if (prefix) shot(prefix, "dug");
         int diff = 0; for (int i = 1; i < TANK_W * TANK_H; i++) diff += g_fb[i] != g_fb[0];
         ACHECK(diff > TANK_W * TANK_H / 4, "the frame is nearly one colour (%d px differ)", diff); }
+    {   /* THE PLAN GROWS ON (phase 2): the plan all dug, a branch starts and is dug by the colony; grown to the full, every
+           branch is clear of the others and inside the soil, the ants stay in the farm, and the branches are saved */
+        ants_dig_to(1);
+        ACHECK(ants_nodes() == 14, "the plan all dug has %d nodes before it grows", ants_nodes());
+        for (int n = 0; n < 2 && ants_nodes() == 14; n++) tick(&T, dt, advisor_rules);
+        ACHECK(ants_nodes() == 15, "the plan all dug grew to %d nodes, not 15", ants_nodes());
+        const float heap0 = ants_surface_y(TANK_W * 0.5f);
+        int grew = ants_nodes(); long outside2 = 0;
+        for (int n = 0; n < 30 * 900 && ants_nodes() < 16; n++) {   /* (a branch with a side chamber is ~7 minutes of one ant's digging) */
+            tick(&T, dt, advisor_rules);
+            for (int i = 0; i < T.n_fish; i++) if (tank_swims(&T, i) && (T.fish[i].x < x0 - 1 || T.fish[i].x > x1 + 1 || T.fish[i].y < top - 1 || T.fish[i].y > floor_y + 1)) outside2++;
+        }
+        ACHECK(ants_nodes() >= 16, "fifteen minutes past the plan dug only %d branches (%d nodes)", ants_nodes() - 14, ants_nodes());
+        ACHECK(outside2 == 0, "%ld ant-frames outside the farm while the branches were dug", outside2);
+        grew = ants_nodes();
+        const int full = ants_grow_all();
+        ACHECK(full > grew + 2 && full <= 30, "grown to the full: %d nodes (from %d)", full, grew);
+        ACHECK(ants_plan_clear(), "a branch runs into another tunnel or room, or out of the soil");
+        ACHECK(ants_surface_y(TANK_W * 0.5f) <= heap0, "the heap shrank as the branches were dug");
+        unsigned char st[1024]; cage_state_get(st);
+        ants_dig_to(0);
+        ACHECK(cage_state_set(st, cage_state_size()) && ants_nodes() == full && ants_plan_clear(), "the branches did not come back (%d nodes, want %d)", ants_nodes(), full);
+        for (int n = 0; n < 30 * 20; n++) tick(&T, dt, advisor_rules);
+        render_tank(&T, g_fb, TANK_W);
+        if (prefix) shot(prefix, "grown");
+        printf("selftest-ants: the plan grows on: a branch when the plan was dug, %d dug by the colony, %d nodes when the soil was full\n", grew - 14, full); }
     {   /* HAND-TAMING: a finger held still over the soil; the trusting ant climbs on, the shy ones do not; lifted, off it goes */
         for (int i = 0; i < N_FISH_SLOTS; i++) if (tank_swims(&T, i)) { T.fish[i].trust = 2; T.fish[i].hunger = fminf(T.fish[i].hunger, 4); }
         T.fish[1].trust = 9;
@@ -245,17 +271,32 @@ int selftest_ants(void) {
         ACHECK(nested, "the pair never sat in the nursery together");
         ACHECK(eggs == 2, "%d eggs, want 2", eggs);
         ACHECK(young >= 0, "no young ant in four minutes");
+        int seen[5] = { 0, 0, 0, 0, 0 }, order_ok = 1, last = 1, tended = 0; float out_s = -1;
         if (young >= 0) {
             for (int n = 0; n < 15; n++) { tank_tick(&T, dt, advisor_rules); progression_tick(&T, dt); cage_tick(&T, dt); }
-            ACHECK(cage_bird_in_nest(young), "the young ant did not hatch in the nursery");
+            ACHECK(cage_bird_in_nest(young), "the young ant was not born in the nursery");
+            ACHECK(ants_brood_stage(young) == 1, "the young ant was born at stage %d, not an egg (1)", ants_brood_stage(young));
             ACHECK(T.fish[young].parent_uid[0] && T.fish[young].parent_uid[1], "the young ant has %08x + %08x for parents", (unsigned)T.fish[young].parent_uid[0], (unsigned)T.fish[young].parent_uid[1]);
-            render_tank(&T, g_fb, TANK_W);
-            if (prefix) shot(prefix, "larva");
-            int out = 0;
-            for (int n = 0; n < 30 * 120 && !out; n++) { tick(&T, dt, advisor_rules); out = !cage_bird_in_nest(young) && T.fish[young].x > 0; }
-            ACHECK(out, "the young ant never left the nursery");
+            /* THE BROOD IN STAGES (phase 2): egg, larva, cocoon, callow, in that order, in the nursery - fed, never hungry -
+               then out to work; a nurse comes to it. A picture of each stage */
+            for (int n = 0; n < 30 * 420 && out_s < 0; n++) {
+                tick(&T, dt, advisor_rules);
+                const int st = ants_brood_stage(young);
+                if (st >= 1) {
+                    if (st < last) order_ok = 0;
+                    if (!seen[st] && prefix && st <= 3) { render_tank(&T, g_fb, TANK_W); static const char *const TAG[4] = { "", "egg", "larva", "cocoon" }; shot(prefix, TAG[st]); }
+                    seen[st] = 1; last = st;
+                    ACHECK(st == 4 || cage_bird_in_nest(young), "the brood (stage %d) is out of the nursery", st);
+                    if (T.fish[young].hunger > 3.01f) { ACHECK(0, "the brood is hungry (%.1f)", T.fish[young].hunger); break; }
+                    for (int j = 0; j < T.n_fish && st <= 3; j++) if (j != young && tank_swims(&T, j) && ants_ant_nursing(j)) tended = 1;
+                }
+                if (st == 0 && !cage_bird_in_nest(young) && T.fish[young].x > 0) out_s = n * dt;
+            }
+            ACHECK(seen[1] && seen[2] && seen[3] && seen[4] && order_ok, "the brood's stages: egg %d, larva %d, cocoon %d, callow %d, in order %d", seen[1], seen[2], seen[3], seen[4], order_ok);
+            ACHECK(out_s > 200, "the young ant left the nursery after %.0f s (the stages take ~%d)", out_s, 280);
+            ACHECK(tended, "no nurse came to the brood");
         }
-        printf("selftest-ants: breeding: %d eggs, a young ant (%d) in the nursery, out after\n", eggs, young); }
+        printf("selftest-ants: breeding: %d eggs, a young ant (%d) born an egg in the nursery: larva, cocoon, callow, out after %.0f s, tended %d\n", eggs, young, out_s, tended); }
     {   /* THE SPECIES */
         char form[64];
         snprintf(form, sizeof form, "%s %s", SHAPE_NAMES[SHAPE_CLASSIC], FINS_NAMES[FINS_VEIL]);
@@ -345,6 +386,36 @@ int selftest_ants(void) {
             if (prefix) shot(prefix, "gel");
             T.bg_now = 0; }
         T.sd_unlocks = keep; }
+    {   /* THE SEEDS (phase 2, the shop's row 12): the lid on the top; the harvesters carry its seeds down to the store, and a
+           tap fills it; the auto-keeper fills an empty one; the seeds are saved */
+        int area, page, row;
+        ACHECK(cage_item(12) && strcmp(cage_item(12)->name, "SEEDS") == 0 && render_shop_find(&T, 12, &area, &page, &row), "the shop has no SEEDS");
+        const uint32_t keep = T.sd_unlocks; T.sd_unlocks |= SD_ITEMS[12].bit;
+        ants_dig_to(1);
+        const int lid0 = ants_seeds(), st0 = ants_seeds_stored();
+        int carried = 0;
+        for (int n = 0; n < 30 * 600 && ants_seeds_stored() < st0 + 3; n++) {
+            tick(&T, dt, advisor_rules);
+            for (int i = 0; i < T.n_fish; i++) if (tank_swims(&T, i) && ants_ant_carrying(i) && T.fish[i].y > ants_surface_y(T.fish[i].x)) {
+                carried = 1; }
+        }
+        ACHECK(ants_seeds_stored() >= st0 + 3,   /* (not the lid's count: seeds already in jaws when counting began may be among them) */ "ten minutes stored %d seeds (the lid %d -> %d)", ants_seeds_stored() - st0, lid0, ants_seeds());
+        ACHECK(carried, "no ant was seen carrying below the top");
+        float sx, sy; ants_seeds_spot(&sx, &sy); tank_touch_tap(&T, sx, sy);
+        ACHECK(ants_seeds() == 12, "a tap on the seed lid left %d seeds", ants_seeds());
+        render_tank(&T, g_fb, TANK_W);
+        if (prefix) shot(prefix, "seeds");
+        unsigned char st[1024]; cage_state_get(st);
+        const int stored = ants_seeds_stored();
+        ants_new_farm();
+        ACHECK(ants_seeds_stored() == 0 && ants_nodes() == 14, "a new farm kept %d stored seeds, %d nodes", ants_seeds_stored(), ants_nodes());
+        ACHECK(cage_state_set(st, cage_state_size()) && ants_seeds_stored() == stored && ants_seeds() == 12, "the seeds did not come back");
+        {   /* a phase 1 farm's state (PAF1, its first 272 bytes) still loads: no branches, a full lid, no brood */
+            unsigned char old[1024]; memcpy(old, st, 272); memcpy(old, "PAF1", 4);
+            ACHECK(cage_state_set(old, 272) && ants_nodes() == 14 && ants_seeds() == 12 && ants_seeds_stored() == 0, "a phase 1 farm's state did not load");
+            ACHECK(cage_state_set(st, cage_state_size()), "the state did not load back (3)"); }
+        T.sd_unlocks = keep;
+        printf("selftest-ants: the seeds: %d carried down to the store; the lid filled by a tap; saved, and a phase 1 farm still loads\n", stored - st0); }
     {   /* THE GRASS: the scissors' sideways stroke across a tuft cuts it at that height, a trim; a bare finger does not */
         tank_veg_set(&T, 0, 0.6f);
         float mx, mtop, mlen; cage_millet_spot(&T, 0, &mx, &mtop, &mlen);

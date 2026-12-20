@@ -137,6 +137,22 @@ Not in scope: music, ambient loops, a per-decision sound (the LLM decides
 every ~4 s per fish; that would be constant noise), any sound in drowse.
 Deferred by Strato (2026-09-15): `tap`, `wipe`, `card_close`, `sleep`, `wake`, `beg`, `bubbles`.
 
+### 4b. The ant farm's sounds (pocket-ant-farm, 2026-12-20)
+
+pocket-cage made the tank's cues birds' (`tools/make_birdsong.py`) and added
+`song`, `flap`, `bell` and `splash`. pocket-ant-farm's
+`tools/make_antsounds.py` makes them a farm's, from numbers, and quiet: `feed`
+a drop of honey, `light_on` / `light_off` the card sleeve lifted / slid down,
+`wipe` a fingertip along the top, `eat` a nibble (three variants), `spook` the
+colony scattering, `investigate` antennae ticking, `welcome`, `arrival` and
+`stage_up` a little kalimba, `splash` water into the tube. Three cues are its
+own, appended after the cage's (every id before them unchanged): `scratch`
+(digging at a tunnel's face, three variants, at most one each 3 s), `patter`
+(a soft tick of feet: an ant climbing the finger, the seed lid filled, now and
+then a long walk along the top; at most one each 6 s) and `knock` (the pebble
+heaved). Their gains in `gains.csv` are low (-5 to -19 dB). The cage's own
+three stay as they were, never asked for in the farm.
+
 ### 4a. UI that goes with the sounds (2026-09-15)
 
 **Milestone modal.** Today a newly earned milestone only shows as a ring on

@@ -193,6 +193,7 @@ static const char ANDROID_HELP[] =
     "CALL: hold a finger still in the air over the soil. Ants that trust you climb on.\n"
     "TIDY: stroke along the top of the soil to clear the refuse away.\n"
     "GRASS: Menu > Scissors, then drag sideways across a tuft to trim it. DONE puts them away.\n"
+    "SEEDS (from the shop): the harvesters carry them down to the store. Tap the lid to fill it.\n"
     "NIGHT: tap the folded card on the lid to slide the sleeve on, tap the sleeve to lift it (or Menu > Cover).\n"
     "The farm also keeps itself: the honey and the water are topped up, the top tidied, "
     "and the sleeve goes on at 21:30 and off at 7:00.\n"

@@ -35,6 +35,10 @@ static const policy_t POLICY[SND_COUNT] = {
     [SND_FLAP]        = { 2, 350 },
     [SND_BELL]        = { 2, 1200 },
     [SND_SPLASH]      = { 2, 2000 },
+    /* pocket-ant-farm's own (antfarm.c's queue): digging, feet, the pebble - quiet, and seldom */
+    [SND_SCRATCH]     = { 2, 3000 },
+    [SND_PATTER]      = { 2, 6000 },
+    [SND_KNOCK]       = { 2, 800 },
 };
 
 #define FADE_SAMPLES    (SND_RATE * 5 / 1000)     /* 5 ms */

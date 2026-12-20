@@ -58,13 +58,18 @@ your two young ants and their colours. After that:
   folded card on the lid to put it on yourself, and tap the sleeve to lift it.
 
 The colony digs on through the days, chamber by chamber: a store for crumbs of
-honey, a nursery, a rest chamber, the queen's chamber and a deep one. Young
-ants grow up and come to trust your finger. Once grown, they court, lay eggs in
-the nursery and raise young whose looks come from both parents. There are nine
-species, from black, wood and yellow ants to harvesters, fire ants and weavers.
-Caring for the farm earns sugar cubes. The shop sells clover, a sugar lump, a
-twig, a moss stone, a sponge, a magnifier, a pebble and eleven soils, blue and
-green gel among them.
+honey, a nursery, a rest chamber, the queen's chamber and a deep one. When
+those are dug it keeps going, branching new tunnels and side chambers into
+the open soil until the farm is full. Young ants grow up and come to trust
+your finger. Once grown, they court, and their young go through the nursery
+as an egg, a larva the nurses feed, a cocoon and a pale callow before they
+walk out to work, their looks from both parents. There are nine species, from
+black, wood and yellow ants to harvesters, fire ants and weavers. Caring for
+the farm earns sugar cubes. The shop sells clover, a sugar lump, a twig, a
+moss stone, a sponge, a magnifier, a pebble, a lid of seeds the harvesters
+carry down to the store, and eleven soils, blue and green gel among them. The
+farm's sounds are quiet ones: digging, small feet, a drop of honey, the card
+sleeve.
 
 None of it is scripted, and all of it is saved.
 

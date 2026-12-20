@@ -72,6 +72,9 @@ CUES = [
     # pocket-cage's own (tools/make_birdsong.py makes them): a bird singing, wings on take-off, the bell (and the ball's
     # rattle), the bath. Appended: every id before them is as it was
     ("song", 0), ("flap", 0), ("bell", 0), ("splash", 0),
+    # pocket-ant-farm's own (tools/make_antsounds.py makes them): digging at a tunnel's face, a soft tick of feet, the
+    # pebble heaved. Appended after the cage's: every id before them is as it was
+    ("scratch", 0), ("patter", 0), ("knock", 0),
 ]
 CUE_IDS = [c for c, _ in CUES]
 LOOPS = {c for c, l in CUES if l}

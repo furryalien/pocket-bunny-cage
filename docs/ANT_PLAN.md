@@ -142,63 +142,64 @@ W3-810 installer, the README.
   the auto-keeper, the finger, breeding, the species, the shop, the grass, the
   cover, the words. `CAGE_SHOT=<prefix>` writes pictures.
 
-Left for later: the sound bank is the cage's
-(the farm asks for few sounds: a scratch while digging, a plop, a splash); the
-Android app is built and runs on a Pixel 3a (tall) and an emulator (both
-shapes), the legacy app for Android 4.1 is not built and is tall only;
+Left for later (phase 1): the legacy app for Android 4.1 is not built and is tall only;
 `make ANTS=1 W3TANK=1` is untried on the tablet itself.
 
-### The farm's shape: tall or wide (2026-12-19)
+### Phase 2: the colony grows — done (2026-12-20)
 
-Asked for on top of phase 1: a farm is **TALL** (portrait) or **WIDE** (landscape), chosen on a new farm's WELCOME
-page (first start, and after RESET or ERASE EVERYTHING) and never again.
+- **The farm's sounds** (`tools/make_antsounds.py`, made from numbers, as the
+  cage's birdsong was): the tank's cues, which pocket-cage had made birds',
+  said of a farm and kept quiet - a drop of honey, the card sleeve, a
+  fingertip along the top, a nibble, the colony scattering, antennae ticking,
+  a little kalimba for the welcome, a hatching and growing up, water into the
+  tube. Three of its own, appended to the cues after the cage's: `scratch`
+  (digging at a face), `patter` (a soft tick of feet: the finger, the seed
+  lid, a long walk along the top) and `knock` (the pebble). The bank is 220 KB
+  (was 212); `audio_host` passes, 34 cues. docs/AUDIO.md section 4b. The cage's
+  `song`, `flap` and `bell` stay in the bank, never asked for in the farm; a
+  `make CAGE=1` build in this repo now plays the farm's versions of the
+  shared cues.
+- **The plan grows on**: with every tunnel and chamber of the plan dug, a new
+  branch starts from one of the deepest places dug (half of them ending in a
+  small side chamber, `R_SIDE`), and the colony digs it as it dug the plan;
+  only when it is through does the next start. A branch goes out into soil no
+  tunnel or room comes near (two tunnels' width clear, and 50 degrees or more
+  from the tunnels already at the node it leaves), inside the soil's margins.
+  The deepest places are tried first, then the shallower, so the bottom fills
+  and then the open soil higher up. Up to 30 nodes (16 branches); then the
+  farm is full. The spoil heap grows a little with each branch. The branches
+  are saved (`du`, `v`, the room, how far dug). The tall farms fill all 16
+  branches; the wide ones, their soil shallower, 7 or 8.
+- **The brood in stages**: the young ant is born an **egg** in the nursery
+  (40 s), hatches a **larva** that grows as it is fed (2 min), spins a
+  **cocoon** (90 s) and comes out a **callow**, pale, that stays 30 s before it
+  walks out to work - 280 s in all, saved through a restart. The nurses (an
+  ant tending the nursery) go to the brood; the brood is fed by them and is
+  never hungry. The brood is drawn at its own size, the cocoon about the size
+  of the callow it makes; the queen's egg pile has an edge so it reads as
+  eggs.
+- **Seeds in the shop**: the festive tree's row (12, decoration only, in the
+  shop) is SEEDS: a jar lid heaped with twelve grass seeds on the top, by the
+  honey. The harvesters (the slender family: pavement ants, harvesters, fire
+  ants) carry them down to the store one at a time (most of their hauling
+  errands, half their exploring); the others now and then. Stored seeds are
+  drawn beside the store's crumbs and eaten from the store as a meal (a
+  harvester goes for them now and then even with honey on the cap). A tap on
+  the lid fills it; the auto-keeper fills an empty one (`did` bit 8).
+- **The state is PAF2** (788 bytes): phase 1's PAF1 with the branches, the
+  seeds and the brood after it. A PAF1 farm still loads (no branches, a full
+  lid, no brood), so a farm from phase 1 keeps its tunnels.
+- `--selftest-ants`: the plan all dug grows a branch at once, and the colony
+  digs two in fifteen minutes; grown to the full, every branch clear of the
+  others; the branches come back from the state. The young ant is born an egg
+  in the nursery and goes egg, larva, cocoon, callow in order, never hungry,
+  tended by a nurse, out after 280 s. The shop has SEEDS; three are carried
+  down; a tap fills the lid; the seeds and a PAF1 state load. Pictures:
+  `egg`, `larva`, `cocoon`, `grown`, `seeds`. All four farm builds pass.
 
-- **Two worlds, two builds.** The game's world size is fixed at build time (`TANK_W` x `TANK_H` run through all of
-  `common/`), so a wide farm is not the tall one drawn sideways or shrunk into a box: it is its own build in a landscape
-  world pocket-tank already supports, `make ANTS=1 WIDE=1` (the P4's 640 x 400, the tall world laid down) and
-  `make ANTS=1 W3TANK=1 WIDE=1` (the W3's 1152 x 720). It fills a landscape screen unturned; the tall farm still turns
-  to stand up on one.
-- **The same farm, laid out wide.** `common/antfarm.c` measures everything from the world: the plan's tunnels spread
-  across the wider soil and run flatter, the rooms keep their size (from the tall world's soil, x K), the ants theirs.
-  K is the tall world's scale in either shape.
-- **The twin.** A tall build and its wide twin sit side by side, named `X-tall` / `X-wide` or `X` / `X-wide`
-  (`antsim-tall` / `antsim-wide`, `antsim-w3tank` / `antsim-w3tank-wide`, an installed `pocket-ant-farm` /
-  `pocket-ant-farm-wide`). The farm's shape is kept in `~/.cache/pocket-ant-farm/farm_shape`; a start in the other
-  shape's build starts the twin at once (once: `PT_FARM_HOP` stops a loop), so the launcher works for either.
-- **The pick.** The WELCOME page shows TALL | WIDE, the farm's own lit, only while the twin is there
-  (`-DPT_SHAPE_SWITCH` builds, the twin found). A tap on the other keeps the new shape and starts the twin with
-  `--new-farm`: a fresh pair, laid out in the new world. Past WELCOME the buttons are gone.
-- **A new farm's soil**: `ants_new_farm()` on RESET, ERASE EVERYTHING and `--new-farm`: undug, fresh honey and water.
-- Tested: `--selftest-ants` in both shapes (the buttons hidden without a twin, the farm's own shape asks nothing, the
-  other asks once, gone past WELCOME, a new farm undug), and the sim started headless: the shape kept on a first start,
-  the hop to the twin, `--new-farm`, and a farm whose twin is missing opening where it is with a note.
-- **The farm fills the screen** (2026-12-19): the frame is the world's edge - the posts against its sides, the lid
-  along its top (the folded cover card lies on the lid's face), the stand along its bottom - with no wall or table
-  round it; the air over the soil keeps its old height and the soil takes the rest. On Android the world is also
-  stretched to the screen's exact shape (`sim_scale`, PT_ANTS), each way on its own: the APK's sizes sit near every
-  phone's shape, so the pixels stretch a few percent at most (past 10%, bars as before). The magnifier stands on the
-  frame's foot, leaning on the glass.
-- **Android** (2026-12-19): the APK carries both shapes - the tall farm at 410 x 656 / 720 / 800 / 880
-  (`libmain_<h>.so`) and the wide farm at 1152 / 1280 / 1472 / 1600 x 720 (`libmain_w<w>.so`, `-PptFarmW=` picks the
-  widths, `none` for tall only). `PocketTankActivity` reads `farm_shape` before a library is loaded, loads the kept shape's set (the one that
-  covers most of the screen) and holds the screen upright or on its side; `--farm-twin` tells the sim the other set is
-  there, so a new farm's WELCOME page asks. A pick saves, writes the shape and calls `farmHop` (android_main.c, JNI):
-  `RelaunchActivity`, in a process of its own, ends the farm's process (a loaded library cannot be swapped) and starts
-  the farm again; `farm_new`, read once, makes it a new farm (an intent extra would come back on a restore from
-  Recents). Tried on an Android 15 emulator: tall to wide, wide to tall, and a wide farm reopened wide, not new.
-- **Menu > New farm** (Android): the START OVER? prompt, as the sim's X and the boards' BOOT + tap - RESET THIS FARM
-  (sugar cubes kept) or ERASE EVERYTHING, each asked again; the new farm's WELCOME page asks TALL or WIDE. Tried on
-  the emulator from the menu to a new wide farm. `--selftest-ants` checks the prompt's lines fit in the farm's words
-  (START OVER WITH TWO YOUNG ANTS ran past its box: it says TWO ANTS).
-- The ESP32 boards have one world each.
-
-### Phase 2: the colony grows
-
-- a quiet sound bank for a farm: scratching, a soft tick of feet, the cover
-- the plan grows on: when every room is dug, new tunnels branch from the deepest
-- the brood in stages: egg, larva, pupa (a cocoon), callow, in the nursery
-- seeds in the shop that harvesters carry to the store
-- try the Android build and the W3-810 build on their devices
+Not done in phase 2: the W3-810 build is still untried on the tablet itself
+(no tablet here). The Android APK is built with all of it (the new bank
+inside) but not yet installed: the Pixel 3a was not connected.
 
 ### Phase 3: the ESP32 boards and the neighbours
 
