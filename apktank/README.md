@@ -2,15 +2,16 @@
 
 **pocket-ant-farm** builds the ant farm by default: a tall world 410 wide,
 portrait, with the farm's menu (Honey, Water, Cover, Keeper, Shop, Scissors,
-Help). The APK holds the farm at three heights, a native library each
-(`libmain_656.so` for a 16:10 tablet, `720` for 16:9, `880` for a 19.5:9 -
-20:9 phone), and the activity loads the one that covers the most of its screen
-(logcat says which). `-PptCageH=656` (or a comma list) builds only those, for a
+Help). The APK holds the farm at four heights, a native library each
+(`libmain_656.so` for a 16:10 tablet, `720` for 16:9, `800` for 18:9, `880`
+for a 19.5:9 - 20:9 phone), and the activity loads the one nearest its
+screen's shape (logcat says which); the farm is then stretched the last few
+percent to fill the screen, no bars. `-PptCageH=656` (or a comma list) builds only those, for a
 smaller APK. For an emulator add `-PptAbis=x86_64`.
 
-It also holds the WIDE farm, lying down, 720 tall at three widths
-(`libmain_w1152.so` 16:10, `w1280` 16:9, `w1472` 2:1; `-PptFarmW=1472` builds
-one, `-PptFarmW=none` none). The farm's shape is kept in `farm_shape` beside
+It also holds the WIDE farm, lying down, 720 tall at four widths
+(`libmain_w1152.so` 16:10, `w1280` 16:9, `w1472` 2:1, `w1600` 20:9;
+`-PptFarmW=1472` builds one, `-PptFarmW=none` none). The farm's shape is kept in `farm_shape` beside
 the save: the activity loads that shape's libraries and holds the screen that
 way up, and a new farm's WELCOME page asks TALL or WIDE. Picking the other
 restarts the app in it (`RelaunchActivity`, a process of its own) on a new

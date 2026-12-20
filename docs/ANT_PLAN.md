@@ -172,9 +172,15 @@ page (first start, and after RESET or ERASE EVERYTHING) and never again.
 - Tested: `--selftest-ants` in both shapes (the buttons hidden without a twin, the farm's own shape asks nothing, the
   other asks once, gone past WELCOME, a new farm undug), and the sim started headless: the shape kept on a first start,
   the hop to the twin, `--new-farm`, and a farm whose twin is missing opening where it is with a note.
-- **Android** (2026-12-19): the APK carries both shapes - the tall farm at 410 x 656 / 720 / 880 (`libmain_<h>.so`)
-  and the wide farm at 1152 / 1280 / 1472 x 720 (`libmain_w<w>.so`, `-PptFarmW=` picks the widths, `none` for tall
-  only). `PocketTankActivity` reads `farm_shape` before a library is loaded, loads the kept shape's set (the one that
+- **The farm fills the screen** (2026-12-19): the frame is the world's edge - the posts against its sides, the lid
+  along its top (the folded cover card lies on the lid's face), the stand along its bottom - with no wall or table
+  round it; the air over the soil keeps its old height and the soil takes the rest. On Android the world is also
+  stretched to the screen's exact shape (`sim_scale`, PT_ANTS), each way on its own: the APK's sizes sit near every
+  phone's shape, so the pixels stretch a few percent at most (past 10%, bars as before). The magnifier stands on the
+  frame's foot, leaning on the glass.
+- **Android** (2026-12-19): the APK carries both shapes - the tall farm at 410 x 656 / 720 / 800 / 880
+  (`libmain_<h>.so`) and the wide farm at 1152 / 1280 / 1472 / 1600 x 720 (`libmain_w<w>.so`, `-PptFarmW=` picks the
+  widths, `none` for tall only). `PocketTankActivity` reads `farm_shape` before a library is loaded, loads the kept shape's set (the one that
   covers most of the screen) and holds the screen upright or on its side; `--farm-twin` tells the sim the other set is
   there, so a new farm's WELCOME page asks. A pick saves, writes the shape and calls `farmHop` (android_main.c, JNI):
   `RelaunchActivity`, in a process of its own, ends the farm's process (a loaded library cannot be swapped) and starts

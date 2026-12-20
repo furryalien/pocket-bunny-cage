@@ -4585,8 +4585,11 @@ static void sim_flip_canvas(void) {
 static int s_turn = -1;
 #define SIM_GW (s_turn & 1 ? TANK_H : TANK_W)     /* the glass's size on the screen */
 #define SIM_GH (s_turn & 1 ? TANK_W : TANK_H)
+static float s_scale_y;                           /* the glass's scale up and down when it is not its scale across (0: the same) */
+static float sim_scale_y(float sc) { return s_scale_y > 0 ? s_scale_y : sc; }
 static float sim_scale(float *ox, float *oy) {
     int ow = TANK_W, oh = TANK_H;
+    s_scale_y = 0;
     if (s_ren) SDL_GetCurrentRenderOutputSize(s_ren, &ow, &oh);
     if (s_turn > 0) { const int GW = SIM_GW, GH = SIM_GH;
         const float kw = (float)ow / GW, kh = (float)oh / GH, sc = kw < kh ? kw : kh;   /* (turned: the glass fills the screen, as a tablet's) */
@@ -4599,6 +4602,11 @@ static float sim_scale(float *ox, float *oy) {
                       * sliver of edge goes, past that it fits inside and the bars stay */
     {   const float kw = (float)ow / TANK_W, kh = (float)oh / TANK_H;
         const float lo = kw < kh ? kw : kh, hi = kw < kh ? kh : kw;
+#ifdef PT_ANTS   /* pocket-ant-farm: THE FARM FILLS THE SCREEN - each way scaled to it, no bars. The APK's sizes sit near every
+                    phone's shape (PocketTankActivity picks the nearest), so the pixels stretch a few percent at most; past
+                    10% (a screen no size is near) it fits inside, as before */
+        if (hi <= lo * 1.10f) { *ox = 0; *oy = 0; s_scale_y = kh; return kw; }
+#endif
         sc = hi <= lo * 1.03f ? hi : lo;
         *ox = SDL_floorf((ow - TANK_W * sc) / 2); *oy = SDL_floorf((oh - TANK_H * sc) / 2);
         return sc;
@@ -4621,7 +4629,7 @@ static void sim_present(void) {
         const SDL_FRect dst = { cx - TANK_W * sc / 2, cy - TANK_H * sc / 2, TANK_W * sc, TANK_H * sc };
         SDL_RenderTextureRotated(s_ren, s_tex, NULL, &dst, s_turn == 1 ? 90.0 : 270.0, NULL, SDL_FLIP_NONE);
     } else {
-        const SDL_FRect dst = { ox, oy, TANK_W * sc, TANK_H * sc };
+        const SDL_FRect dst = { ox, oy, TANK_W * sc, TANK_H * sim_scale_y(sc) };
         SDL_RenderTexture(s_ren, s_tex, NULL, &dst);
     }
 #ifdef PT_TOUCH_UI
@@ -27053,7 +27061,8 @@ int main(int argc, char **argv) {
     if (zoom > 1 || fullscreen) {
         int ww = 0, wh = 0; SDL_GetWindowSize(s_win, &ww, &wh);
         float ox, oy, sc = sim_scale(&ox, &oy);
-        printf("window %dx%d: the glass %dx%d at x%g%s\n", ww, wh, TANK_W, TANK_H, sc / SDL_GetWindowPixelDensity(s_win), fullscreen ? ", fullscreen" : "");
+        printf("window %dx%d: the glass %dx%d at x%g%s%s\n", ww, wh, TANK_W, TANK_H, sc / SDL_GetWindowPixelDensity(s_win),
+               s_scale_y > 0 ? " across, filling the screen" : "", fullscreen ? ", fullscreen" : "");
     }
 
     render_set_scene_cache(scene_buf);
@@ -27109,7 +27118,7 @@ int main(int argc, char **argv) {
             float ox, oy, sc = sim_scale(&ox, &oy);
             SDL_RenderCoordinatesFromWindow(s_ren, fmx, fmy, &fmx, &fmy);   /* (points -> the renderer's pixels) */
             mx = (int)SDL_floorf((fmx - ox) / sc);
-            my = (int)SDL_floorf((fmy - oy) / sc);
+            my = (int)SDL_floorf((fmy - oy) / sim_scale_y(sc));
             if (s_turn == 1) { const int u = mx, v = my; mx = v; my = TANK_H - 1 - u; }        /* THE TURN: the screen's point back on the glass */
             else if (s_turn == 3) { const int u = mx, v = my; mx = TANK_W - 1 - v; my = u; }
             if (mx < 0 || mx >= TANK_W || my < 0 || my >= TANK_H) {   /* the bars: a hand near the tank, never a touch */

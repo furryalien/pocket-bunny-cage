@@ -113,11 +113,14 @@ static void layout(void) {
     if (L.ok) return;
     const float W = TANK_W, H = TANK_H;
     L.k = WIDE_FARM ? fminf(W / 656.0f, H / 410.0f) : fminf(W / 410.0f, H / 656.0f);
-    L.cl = W * 0.075f; L.cr = W * 0.925f; L.cx = W * 0.5f;
+    /* THE FARM FILLS THE WORLD (2026-12-19): the posts against its sides, the lid along its top, the stand along its
+       bottom (their overhangs past the edge, cut off) - no wall or table round it. The air over the soil is as high as
+       when the farm stood in the room (the lid at 11.5% of the height, the surface at 30%); the soil has the rest */
+    L.cl = 6 * L.k; L.cr = W - 6 * L.k; L.cx = W * 0.5f;
     L.sx0 = L.cl + 1; L.sx1 = L.cr - 1;
-    L.lid = H * 0.115f; L.lid_b = L.lid + 9 * L.k;
-    L.surf = H * 0.30f;
-    L.floor_y = H * 0.905f;
+    L.lid = 0; L.lid_b = L.lid + 9 * L.k;
+    L.surf = L.lid_b + H * 0.185f - 9 * L.k;
+    L.floor_y = H - 14 * L.k;
     plan_layout();
     L.ok = true;
 }
@@ -728,7 +731,7 @@ void cage_tick(tank_t *t, float dt) {
 
 static bool in_box(float x, float y, float x0, float y0, float x1, float y1) { return x >= x0 && x <= x1 && y >= y0 && y <= y1; }
 static void card_box(float *x0, float *y0, float *x1, float *y1) {    /* the folded cover by day: a card lying on the lid */
-    *x0 = L.cx - 64 * L.k; *x1 = L.cx - 18 * L.k; *y1 = L.lid; *y0 = *y1 - 6 * L.k;
+    *x0 = L.cx - 64 * L.k; *x1 = L.cx - 18 * L.k; *y0 = L.lid + 1.5f * L.k; *y1 = *y0 + 6 * L.k;   /* (on its face: the lid is the world's top) */
 }
 static void flip_light(tank_t *t) {
     const bool dark = tank_light_off_kept(t);
@@ -1324,7 +1327,7 @@ static void draw_toys(const tank_t *t) {
     if (has(t, IT_PEBBLE)) { const float x = g_peb_x < 0 ? sx_at(0.5f) : g_peb_x; pebble_at(x, surf_at(x) - 5.5f * k, 7 * k, g_peb_spin); }
 }
 static void draw_toys_front(const tank_t *t) {
-    if (has(t, IT_LENS)) lens_at(L.cr + 0.06f * TANK_W, L.floor_y + 12 * L.k, 40 * L.k);   /* leaning on the frame, outside */
+    if (has(t, IT_LENS)) lens_at(L.cr - 4 * L.k, L.floor_y + 9 * L.k, 40 * L.k);   /* standing on the frame's foot, leaning on the glass */
 }
 /* the food on the top (a dropped crumb, a sip at a mouth) */
 static void draw_food(const tank_t *t) {

@@ -9,12 +9,13 @@ def ptVer = new File(ptRoot, 'common/version.h').text
 def ptCode = ptVer.tokenize('.').collect { it as int }
 def ptVerCode = (ptCode[0] * 10000) + (ptCode[1] * 100) + ptCode[2]
 
-// pocket-cage: the cage's heights (410 wide), a native library each: 16:10, 16:9 and 20:9 screens
-def ptCageHeights = (project.findProperty('ptCageH') ?: '656,720,880').toString().tokenize(',')
-// pocket-ant-farm: the wide farm's widths (720 tall), a native library each: 16:10, 16:9 and 2:1 screens.
+// pocket-cage: the cage's heights (410 wide), a native library each: 16:10, 16:9 and 20:9 screens; the ant farm adds 800
+// (18:9), as it fills the screen and stretches to the nearest
+def ptCageHeights = (project.findProperty('ptCageH') ?: (project.hasProperty('ptCage') ? '656,720,880' : '656,720,800,880')).toString().tokenize(',')
+// pocket-ant-farm: the wide farm's widths (720 tall), a native library each: 16:10, 16:9, 2:1 and 20:9 screens.
 // -PptFarmW=1472 builds that one alone, -PptFarmW=none the tall farm only (no TALL / WIDE question)
 def ptFarmWidths = (project.hasProperty('ptTank') || project.hasProperty('ptCage')) ? [] :
-        (project.findProperty('ptFarmW') ?: '1152,1280,1472').toString().tokenize(',').findAll { it != 'none' }
+        (project.findProperty('ptFarmW') ?: '1152,1280,1472,1600').toString().tokenize(',').findAll { it != 'none' }
 
 // Optional release signing: android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword)
 def ksProps = new Properties()
