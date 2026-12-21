@@ -57,7 +57,7 @@ public class PocketTankActivity extends SDLActivity {
                     | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
                 PixelFormat.OPAQUE);
             barLp.gravity = Gravity.LEFT | Gravity.TOP;
-            barLp.setTitle("pocket-ant-farm");
+            barLp.setTitle("pocket-bunny-cage");
         }
     }
 

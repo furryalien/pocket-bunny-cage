@@ -1,5 +1,11 @@
 # apktank/legacy: pocket-tank on Android 4.1 - 4.4
 
+**pocket-bunny-cage:** by default this builds the bunny cage (`PT_BUNNY`):
+the wide cage, `PT_TANK_W` x 720 (1216 x 720 for a 1024 x 600 tablet), full
+screen and held sideways, as `org.pocketbunnycage.sim` ("Pocket Bunny Cage").
+`-PptAnts=1` builds pocket-ant-farm's tall farm, `-PptCage=1` pocket-cage's
+birds and `-PptTank=1` the tank. Tested on the Sero 7 LT below.
+
 The phone app (`apktank/`) for the old tablets SDL3 cannot reach. SDL3 and
 NDK r27 start at Android 5.0 (API 21); this build starts at Android 4.1
 (API 16), on **SDL2 2.26.5** (the last SDL2 for API 16: 2.28 needs 4.4) and
