@@ -1212,7 +1212,17 @@ const char *const *progression_sd_earn_lines(void) {
 #ifdef PT_CAGE
     if (cage_on()) {        /* the cage's ways: no algae, no seahorse, no crab in it (pocket-cage, 2026-12-15) */
         static char cl[5][30]; static const char *cp[6]; static bool cmade;
-#ifdef PT_ANTS
+#if defined(PT_BUNNY)
+        if (!cmade) {       /* pocket-bunny-cage: the cage's (2026-12-20) */
+            snprintf(cl[0], 30, "+%d  EACH BUNNY YOU FEED", SD_MEAL);
+            snprintf(cl[1], 30, "+%d/%d/%d  A BUNNY GROWS UP", SD_STAGE_JUV, SD_STAGE_ADULT, SD_STAGE_ELDER);
+            snprintf(cl[2], 30, "+%d  A KIT IS BORN", SD_BIRTH);
+            snprintf(cl[3], 30, "+%d  A BUNNY FULLY TRUSTS", SD_TRUST);
+            snprintf(cl[4], 30, "+%d  %d CM OF GRASS CUT", SD_CHORE, SD_TRIM_CM);
+            for (int i = 0; i < 5; i++) cp[i] = cl[i];
+            cp[5] = NULL; cmade = true;
+        }
+#elif defined(PT_ANTS)
         if (!cmade) {       /* pocket-ant-farm: the farm's (2026-12-19) */
             snprintf(cl[0], 30, "+%d  EACH ANT YOU FEED", SD_MEAL);
             snprintf(cl[1], 30, "+%d/%d/%d  AN ANT GROWS UP", SD_STAGE_JUV, SD_STAGE_ADULT, SD_STAGE_ELDER);
@@ -2162,7 +2172,12 @@ void progression_fry_home(tank_t *t, int slot) {
 static const uint32_t FRY_COLORS[9] = { 0x38dcc7, 0xff725c, 0x78d67d, 0xa799ff, 0xffd166, 0xf48fb1, 0x4da3ff, 0xe8f1f2, 0x23262c };
 #define FRY_BODY_N 8
 static uint32_t fry_hash(uint32_t x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
-bool progression_fry_for_sale(const tank_t *t) { return (t->tank_ms_bits & TMS_FIRST_SALE) != 0; }
+bool progression_fry_for_sale(const tank_t *t) {
+#ifdef PT_BUNNY
+    if (cage_on()) return true;   /* pocket-bunny-cage: a kit is always in the shop - a lone bunny's friend is bought, not sold for */
+#endif
+    return (t->tank_ms_bits & TMS_FIRST_SALE) != 0;
+}
 bool progression_fry_room_to_buy(const tank_t *t) { return progression_fry_room(t) && s_newborn < 0; }   /* ... and no welcome owed (the shop, 0.3.5) */
 int  progression_fry_left(void) { int n = 0; for (int k = 0; k < FRY_OFFER_N; k++) n += !(s_fry_sold >> k & 1); return n; }
 float progression_fry_new_in_s(void) { double s = FRY_OFFER_S - s_fry_age; return s > 0 ? (float)s : 0; }
@@ -2548,7 +2563,7 @@ void progression_fresh(tank_t *t) {
                                       * the keeper watches them grow up (a jelly tank: none) */
     for (int i = 0; i < N_FISH_MAX; i++) { s_age[i] = 0; s_lived[i] = 0; s_from[i] = 0; }
     memset(s_gone, 0, sizeof s_gone);
-    t->tank_ms_bits = s_jelly ? 0 : TMS_PAIR;
+    t->tank_ms_bits = s_jelly || t->n_fish < 2 ? 0 : TMS_PAIR;   /* (pocket-bunny-cage: one bunny is no pair yet) */
     for (int i = 0; i < t->n_fish; i++) { t->fish[i].ms_bits = MS_ARRIVED; apply_growth(&t->fish[i]); }
     s_arrival_pending = false; s_spawn_in = -1; s_prev_night = t->night;
     s_ravenous = false; s_ravenous_t = 0; s_gave_up = false;
@@ -2814,6 +2829,9 @@ static bool load_save(tank_t *t, int64_t *saved_unix) {
     if (loaded) p4_save_fix(&sv, &got);            /* (an October home-tank save's fish tail; the room kept) */
 #endif
     if (!loaded || sv.magic != SAVE_MAGIC || sv.n_fish > N_FISH_MAX) return false;
+#ifdef PT_BUNNY
+    if (cage_on() && !s_jelly && sv.n_fish >= 1) {} else   /* pocket-bunny-cage: a cage of one bunny is a cage */
+#endif
 #ifdef TANK_P4
     if (s_jelly ? sv.n_fish != 0 : sv.n_fish < 2 && !s_p4_moved) return false;   /* (... an October home tank emptied by its family: kept, below) */
 #else

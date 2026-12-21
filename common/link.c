@@ -6,8 +6,8 @@
 #include "version.h"
 
 /* ---- frames: a 12-byte header, then the type's body. Little-endian. ---- */
-#define LINK_MAGIC 0x4146u   /* "AF": pocket-ant-farm (2026-12-19). pocket-tank's is 0x4b4c "LK", pocket-cage's 0x4347 "CG": an
-                                ant farm never links with either */
+#define LINK_MAGIC 0x4342u   /* "BC": pocket-bunny-cage (2026-12-20). pocket-tank's is 0x4b4c "LK", pocket-cage's 0x4347 "CG",
+                                pocket-ant-farm's 0x4146 "AF": a bunny cage never links with any of them */
 enum {
     FR_BEACON = 1, FR_JOIN, FR_LINKED, FR_UNLINK, FR_OFFER, FR_ACCEPT, FR_REFUSE, FR_GO,
     FR_VISIT, FR_LEASE, FR_RETURN, FR_HOME, FR_RECALL, FR_DROP, FR_GOHOME,

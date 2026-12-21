@@ -68,7 +68,12 @@ endif()
 option(PT_CAGE "pocket-cage: the tall bird cage" ON)
 option(PT_ANTS "pocket-ant-farm: the cage's build drawn and lived in as an ant farm" ON)
 set(PT_CAGE_H 720 CACHE STRING "the cage's height in pixels (410 wide)")
-if(PT_CAGE)
+# pocket-bunny-cage (gradle's default): the wide cage, PT_TANK_W x 720, full screen and held sideways, lived in by
+# bunnies (PT_BUNNY: common/bunnycage.c in antfarm.c's place), as apktank/android's libmain_w<width>.so
+option(PT_BUNNY "pocket-bunny-cage: the wide cage lived in by bunnies" OFF)
+if(PT_BUNNY)
+    set(_pt_world TANK_P4 TANK_TAB5 TANK_W=${PT_TANK_W} PT_CAGE PT_ANTS PT_BUNNY PT_FARM_WIDE _DEFAULT_SOURCE)
+elseif(PT_CAGE)
     set(_pt_world TANK_WATCH TANK_H=${PT_CAGE_H} PT_CAGE)
     if(PT_ANTS)
         list(APPEND _pt_world PT_ANTS)

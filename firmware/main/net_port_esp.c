@@ -83,7 +83,7 @@ static const char *TAG = "net";
  * board's own) */
 /* pocket-cage (2026-12-13): the cage's own channel, never pocket-tank's. Until pocket-cage publishes a release the
  * manifest is a 404 and a cage stays on what it runs (and PT_BOARD_MAGIC refuses a tank's image regardless). */
-#define OTA_MANIFEST_BASE "https://github.com/furryalien/pocket-ant-farm/releases/latest/download/latest-"   /* pocket-ant-farm's own */
+#define OTA_MANIFEST_BASE "https://github.com/furryalien/pocket-bunny-cage/releases/latest/download/latest-"   /* pocket-bunny-cage's own */
 /* the Hatchery Crew check (docs/hatchery-crew.md, 0.4.1): asked before the
  * manifest; a crew board is pointed at the early builds' manifest. Any
  * answer but a clear one leaves the release channel alone. */

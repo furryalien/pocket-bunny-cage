@@ -44,7 +44,7 @@ public class PocketTankActivity extends SDLActivity {
     }
 
     private File farmFile(String name) {
-        return new File(getFilesDir(), ".cache/pocket-ant-farm/" + name);   /* (HOME is the files dir: android_main.c) */
+        return new File(getFilesDir(), ".cache/pocket-bunny-cage/" + name);   /* (HOME is the files dir: android_main.c) */
     }
 
     private boolean farmWide() {
@@ -66,7 +66,7 @@ public class PocketTankActivity extends SDLActivity {
      * in it for as long as it lives */
     public void farmHop(boolean newFarm) {
         if (newFarm) {
-            try { farmFile("farm_new").createNewFile(); } catch (Exception e) { android.util.Log.w("pocket-ant-farm", "farm_new: " + e); }
+            try { farmFile("farm_new").createNewFile(); } catch (Exception e) { android.util.Log.w("pocket-bunny-cage", "farm_new: " + e); }
         }
         Intent i = new Intent(this, RelaunchActivity.class);
         i.putExtra(RelaunchActivity.EXTRA_PID, android.os.Process.myPid());
@@ -85,12 +85,14 @@ public class PocketTankActivity extends SDLActivity {
 
     @SuppressWarnings("deprecation")
     private String pickMain() {
-        String hs = BuildConfig.CAGE_HEIGHTS;
-        if (hs == null || hs.isEmpty()) return "main";
+        String hs = BuildConfig.CAGE_HEIGHTS, ws = BuildConfig.FARM_WIDTHS;
+        /* pocket-bunny-cage: no tall heights, only widths - THE WIDE CAGE ONLY, always lying down */
+        boolean wideOnly = (hs == null || hs.isEmpty()) && ws != null && !ws.isEmpty();
+        if ((hs == null || hs.isEmpty()) && !wideOnly) return "main";
         android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);
         float sw = Math.min(dm.widthPixels, dm.heightPixels), sh = Math.max(dm.widthPixels, dm.heightPixels);
-        if (farmWide()) {                                            /* the wide farm: 720 tall, lying down */
+        if (wideOnly || farmWide()) {                               /* the wide cage: 720 tall, lying down */
             String bestW = null; float bestC = -1;
             for (String w : BuildConfig.FARM_WIDTHS.split(",")) {
                 float fw = Float.parseFloat(w.trim()), fh = 720f;
@@ -98,7 +100,7 @@ public class PocketTankActivity extends SDLActivity {
                 float cover = (fw * sc * fh * sc) / (sw * sh);
                 if (cover > bestC + 1e-4f) { bestC = cover; bestW = w.trim(); }
             }
-            android.util.Log.i("pocket-ant-farm", "screen " + (int) sh + "x" + (int) sw + ": the wide farm " + bestW
+            android.util.Log.i("pocket-bunny-cage", "screen " + (int) sh + "x" + (int) sw + ": the wide cage " + bestW
                                + "x720 (covers " + Math.round(bestC * 100) + "%)");
             return "main_w" + bestW;
         }
@@ -109,7 +111,7 @@ public class PocketTankActivity extends SDLActivity {
             float cover = (cw * sc * ch * sc) / (sw * sh);
             if (cover > bestCover + 1e-4f) { bestCover = cover; best = h.trim(); }
         }
-        android.util.Log.i("pocket-ant-farm", "screen " + (int) sw + "x" + (int) sh + ": the tall world 410x" + best
+        android.util.Log.i("pocket-bunny-cage", "screen " + (int) sw + "x" + (int) sh + ": the tall world 410x" + best
                            + " (covers " + Math.round(bestCover * 100) + "%)");
         return "main_" + best;
     }

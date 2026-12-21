@@ -49,3 +49,8 @@ sim/build*-cage/
 sim/antsim
 sim/antsim-*
 sim/build*-ants/
+
+# pocket-bunny-cage: make BUNNY=1
+sim/bunnysim
+sim/bunnysim-*
+sim/build*-bunny/

@@ -1,4 +1,5 @@
-# pocket-ant-farm PC simulator (SDL3): pocket-tank's sim, with pocket-cage's cage behind CAGE=1 and the ant farm behind ANTS=1
+# pocket-bunny-cage PC simulator (SDL3): pocket-tank's sim, with pocket-cage's cage behind CAGE=1, pocket-ant-farm's farm behind
+# ANTS=1 and the bunny cage behind BUNNY=1
 #
 # Builds for the host compiler's architecture (Apple Silicon on a current
 # Mac). SDL3 is found with pkg-config (macOS: `brew install sdl3 pkgconf`).
@@ -6,6 +7,14 @@
 
 CC      := cc
 ARCH    ?=
+# `make BUNNY=1` (pocket-bunny-cage, 2026-12-20): THE BUNNY CAGE - the wide ant farm's build (ANTS=1 WIDE=1: the P4's
+# 640 x 400 landscape world, the farm's hooks) with -DPT_BUNNY, which draws and lives in a bunny cage instead of the farm
+# (common/bunnycage.c in place of antfarm.c), as ./bunnysim in build-wide-bunny/; `make BUNNY=1 W3TANK=1`: the tablet's
+# 1152 x 720, as ./bunnysim-w3tank. Wide only: there is no tall cage, so no twin and no TALL / WIDE question.
+ifdef BUNNY
+ANTS    := 1
+WIDE    := 1
+endif
 SDL_CFLAGS := $(shell pkg-config --cflags sdl3)
 SDL_LIBS   := $(shell pkg-config --libs sdl3)
 
@@ -101,6 +110,11 @@ OUT     := antsim-w3tank-wide
 endif
 endif
 endif
+ifdef BUNNY
+BUILD   := $(subst -ants,-bunny,$(BUILD))
+OUT     := $(subst antsim-w3tank-wide,bunnysim-w3tank,$(subst antsim-wide,bunnysim,$(OUT)))
+ROUNDF  := $(filter-out -DPT_SHAPE_SWITCH,$(ROUNDF)) -DPT_BUNNY -D_DEFAULT_SOURCE
+endif
 
 CFLAGS  := $(ROUNDF) $(EXTRA_CFLAGS) -O2 -std=c11 $(ARCH) -I. -I../common -I../common/llm -DSOUNDS_BIN='"../assets/sounds/sounds.bin"' -DPT_VERSION='"$(shell git describe --always --dirty --exclude='*' 2>/dev/null || echo sim)"' $(SDL_CFLAGS) \
            -Wall -Wextra -Wno-unused-parameter -MMD -MP
@@ -155,6 +169,7 @@ APP_SRCS  += selftest_pw.c   # (0.4.3 audit r1, reviewer PW: a harness)
 APP_SRCS  += selftest_wifi3.c   # THREE SAVED NETWORKS (0.4.2, common/wifi_nets.h)
 APP_SRCS  += ../common/cage.c ../common/cage_icons.c selftest_cage.c   # pocket-cage: THE BIRD CAGE (PT_CAGE; empty in a tank build)
 APP_SRCS  += ../common/antfarm.c ../common/ant_icons.c selftest_ants.c   # pocket-ant-farm: THE ANT FARM (PT_ANTS: cage.h's calls, the farm's; empty otherwise)
+APP_SRCS  += ../common/bunnycage.c ../common/bunny_icons.c selftest_bunny.c   # pocket-bunny-cage: THE BUNNY CAGE (PT_BUNNY: cage.h's and antfarm.h's calls; empty otherwise)
 APP_SRCS  += selftest_ten.c   # TEN FISH on the big screens: the save's fish tail (0.4.3)
 APP_SRCS  += updui_shot.c   # --selftest-updui and --updui-shot: the UPDATES page's two faces, and every state's picture (0.4.2)
 APP_SRCS  += ../common/octopus.c ../common/octo.c   # THE OCTOPUS, a sim prototype (docs/octopus.md): --octopus, --octopus-shot
@@ -171,6 +186,7 @@ SELFTESTS += --selftest-coll-pages
 SELFTESTS += --selftest-vicons --selftest-card2x-taps --selftest-card-golden   # the fish card's code-drawn icons pinned at 1x and 2x; the 2x card's taps; the whole card's golden (0.4.4, vicon_bench.c)
 SELFTESTS += --selftest-coll-lab
 SELFTESTS += --selftest-ants   # THE ANT FARM (common/antfarm.c; passes at once in a build without it)
+SELFTESTS += --selftest-bunny   # THE BUNNY CAGE (common/bunnycage.c; passes at once in a build without it)
 SELFTESTS += --selftest-autokeep   # THE AUTO-KEEPER (common/autokeep.h): the touch apps' grass, glass, meals and light
 SELFTESTS += --selftest-oldfish   # the creator leaves old fish exact: roster fish with no values run to the pre-creator hash (0.4.3)
 SELFTESTS += --selftest-evo --selftest-evo-kept --selftest-sparkle --selftest-stretch --selftest-lab   # THE PARAGON (0.4.3): the roll, the family rule, the word, the passport, the gate, the page, the save

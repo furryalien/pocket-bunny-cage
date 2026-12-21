@@ -28,7 +28,7 @@
 #include "cage.h"
 #include "antfarm.h"
 #include "setup.h"
-#if defined(PT_CAGE) && defined(PT_ANTS)
+#if defined(PT_CAGE) && defined(PT_ANTS) && !defined(PT_BUNNY)   /* (pocket-bunny-cage: under PT_BUNNY, bunnycage.c answers cage.h and antfarm.h) */
 
 #include <math.h>
 #include <string.h>

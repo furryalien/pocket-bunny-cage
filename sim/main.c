@@ -4612,6 +4612,13 @@ static float sim_scale(float *ox, float *oy) {
         return sc;
     }
 #endif
+#if defined(PT_BUNNY) && !defined(PT_TOUCH_UI)   /* pocket-bunny-cage: fullscreen, THE CAGE FILLS THE SCREEN - each way scaled to it,
+                                                    no bars (a 16:9 monitor stretches the 16:10 cage ~11%); a window stays whole pixels */
+    if (s_win && (SDL_GetWindowFlags(s_win) & SDL_WINDOW_FULLSCREEN) && s_full_zoom == 0) {
+        const float kw = (float)ow / TANK_W, kh = (float)oh / TANK_H, lo = kw < kh ? kw : kh, hi = kw < kh ? kh : kw;
+        if (hi <= lo * 1.15f) { *ox = 0; *oy = 0; s_scale_y = kh; return kw; }
+    }
+#endif
     if (fit < 1) sc = (float)ow / TANK_W < (float)oh / TANK_H ? (float)ow / TANK_W : (float)oh / TANK_H;
     else if (s_full_zoom > 0) {
         int want = (int)(s_full_zoom * SDL_GetWindowPixelDensity(s_win) + 0.5f);
@@ -4643,7 +4650,9 @@ static void sim_present(void) {
 static void sim_cage_path(char *p, size_t n) {
     const char *sv = getenv("POCKET_TANK_SAVE");
     if (sv) snprintf(p, n, "%s.cage", sv);
-#ifdef PT_ANTS
+#if defined(PT_BUNNY)
+    else snprintf(p, n, "%s/.cache/" PT_APP_DIR "/bunny.dat", getenv("HOME") ? getenv("HOME") : ".");   /* (pocket-bunny-cage: the cage's) */
+#elif defined(PT_ANTS)
     else snprintf(p, n, "%s/.cache/" PT_APP_DIR "/farm.dat", getenv("HOME") ? getenv("HOME") : ".");   /* (pocket-ant-farm: the farm's) */
 #else
     else snprintf(p, n, "%s/.cache/" PT_APP_DIR "/cage.dat", getenv("HOME") ? getenv("HOME") : ".");
@@ -26617,6 +26626,7 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--selftest-cage") == 0) { extern int selftest_cage(void); return selftest_cage(); }   /* selftest_cage.c (pocket-cage: THE BIRD CAGE) */
         if (strcmp(argv[a], "--ants-words") == 0 && a + 1 < argc) { extern int ants_words(const char *); return ants_words(argv[a + 1]); }   /* pocket-ant-farm: the words audit */
         if (strcmp(argv[a], "--selftest-ants") == 0) { extern int selftest_ants(void); return selftest_ants(); }   /* selftest_ants.c (pocket-ant-farm: THE ANT FARM) */
+        if (strcmp(argv[a], "--selftest-bunny") == 0) { extern int selftest_bunny(void); return selftest_bunny(); }   /* selftest_bunny.c (pocket-bunny-cage: THE BUNNY CAGE) */
         if (strcmp(argv[a], "--selftest-home") == 0) { extern int selftest_home(void); return selftest_home(); }   /* selftest_home.c (0.4.2, A HARD BOOT LOADS THE MAIN TANK) */
         if (strcmp(argv[a], "--selftest-xtclock") == 0) { extern int selftest_xtclock(void); return selftest_xtclock(); }   /* selftest_xtclock.c (0.4.2 audit r2, FW2-1) */
         if (strcmp(argv[a], "--selftest-autokeep") == 0) { extern int selftest_autokeep(void); return selftest_autokeep(); }   /* selftest_autokeep.c: THE AUTO-KEEPER (common/autokeep.h) */
@@ -27016,7 +27026,13 @@ int main(int argc, char **argv) {
     {   /* the window's icon (the desktop's taskbar, its title bar): the launcher icon's budgie on its perch before the gold bars
            (tools/make_cage_icon.sh draws the same), not the desktop's blank */
         static uint16_t ic[64 * 64];
-#ifdef PT_ANTS   /* pocket-ant-farm: a wood ant on sand, as the launcher icon (tools/make_ant_icon.sh), no bars */
+#if defined(PT_BUNNY)   /* pocket-bunny-cage: a lop on hay before a pale wall, as the launcher icon (tools/make_bunny_icon.sh) */
+        for (int i = 0; i < 64 * 64; i++) ic[i] = i < 64 * 46 ? 0xd7bf : 0xe64e;
+        fish_t g; memset(&g, 0, sizeof g);
+        g.shape = 1; g.fins = 0; g.stage = STAGE_ADULT; g.size = g.base_size = 1; g.pattern = 3;
+        g.color = 0xffd166; g.accent = 0xe8f1f2; g.fin = 0xffd166;
+        cage_draw_sprite(ic, 64, 64, 64, 33.0f, 50.0f, 2.3f, &g, 1, 0);   /* (its feet on the hay) */
+#elif defined(PT_ANTS)   /* pocket-ant-farm: a wood ant on sand, as the launcher icon (tools/make_ant_icon.sh), no bars */
         for (int i = 0; i < 64 * 64; i++) ic[i] = i < 64 * 44 ? 0xe6f2 : 0xc5ec;
         fish_t g; memset(&g, 0, sizeof g);
         g.shape = 0; g.fins = 0; g.stage = STAGE_ADULT; g.size = g.base_size = 1; g.pattern = 0;

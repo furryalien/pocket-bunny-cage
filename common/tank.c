@@ -619,6 +619,15 @@ static void place_near_reef(tank_t *t, fish_t *f) {
 }
 
 void tank_new_population(tank_t *t) {
+#ifdef PT_BUNNY
+    if (cage_on()) {   /* pocket-bunny-cage: ONE BUNNY to start, a kit; a second comes from the shop (progression_fry_for_sale) */
+        const int a = (int)tank_randf(t, 0, ROSTER_N - 0.001f);
+        tank_make_fish(t, 0, a, tank_randf(t, 0.1f, 0.9f), tank_randf(t, 0.1f, 0.9f), STAGE_FRY);
+        tank_roll_carried(t, 0);
+        t->n_fish = 1;
+        return;
+    }
+#endif
     /* two random presets */
     int a = (int)tank_randf(t, 0, ROSTER_N - 0.001f);
     int b = (int)tank_randf(t, 0, ROSTER_N - 1.001f); if (b >= a) b++;

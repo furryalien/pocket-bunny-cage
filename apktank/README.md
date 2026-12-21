@@ -1,6 +1,31 @@
-﻿# apktank: pocket-ant-farm on Android
+﻿# apktank: pocket-bunny-cage on Android
 
-**pocket-ant-farm** builds the ant farm by default: a tall world 410 wide,
+**pocket-bunny-cage** builds the bunny cage by default: the wide cage, lying
+down, held landscape, with the cage's menu (Hay, Water, Cover, Keeper, Shop,
+Scissors, New cage, Help). The APK holds the cage 720 tall at four widths, a
+native library each (`libmain_w1152.so` for a 16:10 tablet, `w1280` for 16:9,
+`w1472` for 2:1, `w1600` for 20:9), and the activity loads the one nearest its
+screen's shape (logcat says which); the cage is then stretched the last few
+percent to fill the screen, no bars. `-PptFarmW=1472` (or a comma list) builds
+only those, for a smaller APK. For an emulator add `-PptAbis=x86_64`.
+
+There is no tall cage and no shape question. Menu > New cage opens the START
+OVER? prompt. `-PptAnts=1` builds pocket-ant-farm's farm instead (tall and
+wide, as described below). See docs/BUNNY_PLAN.md.
+
+```bash
+cd apktank/android
+./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+What the sim prints goes to logcat as well as its log file:
+`adb logcat -s pocket-bunny-cage`. The launcher icon is made by
+`sh tools/make_bunny_icon.sh`.
+
+# apktank: pocket-ant-farm on Android (-PptAnts=1)
+
+With `-PptAnts=1` the APK is the ant farm: a tall world 410 wide,
 portrait, with the farm's menu (Honey, Water, Cover, Keeper, Shop, Scissors,
 Help). The APK holds the farm at four heights, a native library each
 (`libmain_656.so` for a 16:10 tablet, `720` for 16:9, `800` for 18:9, `880`
