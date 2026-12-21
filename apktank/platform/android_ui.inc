@@ -26,7 +26,11 @@ static void android_autokeep(float dt) {
     const bool busy = setup_active() || update_mode || confirm_view || milestones_view || settings_view || shop_view ||
                       updates_view || battery_view || adv_up() || tank.tool != TOOL_HAND;
     const autokeep_did_t d = autokeep_tick(&tank, dt, minute, busy);
-#ifdef PT_ANTS
+#if defined(PT_BUNNY)
+    if (d.trimmed || d.lights || d.cage)
+        printf("autokeep: %d tufts trimmed%s%s%s%s\n", d.trimmed, d.lights > 0 ? ", the blanket off" : d.lights < 0 ? ", the blanket on" : "",
+               d.cage & 1 ? ", the hay rack filled" : "", d.cage & 2 ? ", the bottle filled" : "", d.cage & 4 ? ", the cage swept" : "");
+#elif defined(PT_ANTS)
     if (d.trimmed || d.lights || d.cage)
         printf("autokeep: %d tufts trimmed%s%s%s%s\n", d.trimmed, d.lights > 0 ? ", the sleeve off" : d.lights < 0 ? ", the sleeve on" : "",
                d.cage & 1 ? ", the honey topped up" : "", d.cage & 2 ? ", the water tube filled" : "", d.cage & 4 ? ", the top tidied" : "");
@@ -186,7 +190,25 @@ static int android_ask(const char *title, const char *msg, const char *const *la
     return id;
 }
 
-#if defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: a native dialog, not drawn - the farm's words written out */
+#if defined(PT_CAGE) && defined(PT_BUNNY)   /* pocket-bunny-cage: a native dialog, not drawn - the cage's words written out */
+static const char ANDROID_HELP[] =
+    "HAY: tap the hay rack to fill it, or Menu > Hay. WATER: tap the water bottle, or Menu > Water.\n"
+    "BUNNIES: tap a bunny for its card. Tap the card for the keeper page: badges, the shop, settings.\n"
+    "CALL: hold a finger still in the cage. Bunnies that trust you hop over and sit by it.\n"
+    "CLEAN: stroke along the floor of the cage to sweep the droppings away.\n"
+    "GRASS: Menu > Scissors, then drag sideways across the grass to trim it. DONE puts them away.\n"
+    "VEG (from the shop): tap the veg bowl to fill it. A second bunny is in the shop too.\n"
+    "NIGHT: tap the folded blanket on top of the cage to cover it, tap the blanket to lift it (or Menu > Cover).\n"
+    "The cage also keeps itself: the hay and the water are filled, a dirty floor swept, "
+    "and the blanket goes on at 21:30 and off at 7:00.\n"
+    "Three quick taps startle the bunnies.\n"
+    "NEW CAGE: Menu > New cage starts over (it asks first).\n"
+#if defined(PT_TABLET) || defined(PT_MENU_QUIT)
+    "MENU: the button at the top left. Menu > Quit saves and closes the cage.";
+#else
+    "MENU: the button at the top left, or Back.";
+#endif
+#elif defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: a native dialog, not drawn - the farm's words written out */
 static const char ANDROID_HELP[] =
     "HONEY: tap the honey cap for a fresh drop, or Menu > Honey. WATER: tap the water tube, or Menu > Water.\n"
     "ANTS: tap an ant for its card. Tap the card for the keeper page: badges, the shop, settings.\n"
@@ -272,7 +294,19 @@ static void android_pick_tool(int tool, const char *name) {
 
 static void android_menu(void) {
     enum { M_FEED, M_LIGHTS, M_KEEPER, M_SHOP, M_SPONGE, M_SCISSORS, M_HELP, M_QUIT, M_CLOSE, M_WATER, M_NEWFARM };
-#if defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: the honey, the water tube and the cover; New farm, the START OVER?
+#if defined(PT_CAGE) && defined(PT_BUNNY)   /* pocket-bunny-cage: the hay rack, the bottle and the blanket; New cage, the START OVER? prompt */
+#if defined(PT_TABLET) || defined(PT_MENU_QUIT)
+    static const char *const L[] = { "Hay", "Water", "Cover", "Keeper", "Shop", "Scissors", "New cage", "Help", "Quit", "Close" };
+    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_NEWFARM, M_HELP, M_QUIT, M_CLOSE };
+#else
+    static const char *const L[] = { "Hay", "Water", "Cover", "Keeper", "Shop", "Scissors", "New cage", "Help", "Close" };
+    static const int ID[] = { M_FEED, M_WATER, M_LIGHTS, M_KEEPER, M_SHOP, M_SCISSORS, M_NEWFARM, M_HELP, M_CLOSE };
+#endif
+    const char *const title = "Pocket Bunny Cage",
+                      *const what = "Keeper: your bunnies, badges and settings. Shop: spend carrots.\n"
+                                    "Scissors trim the grass: drag sideways across it, then DONE.\n"
+                                    "New cage: start over (it asks first).";
+#elif defined(PT_CAGE) && defined(PT_ANTS)   /* pocket-ant-farm: the honey, the water tube and the cover; New farm, the START OVER?
                                               prompt (the sim's X, the boards' BOOT + tap) - a new farm asks TALL or WIDE */
 #if defined(PT_TABLET) || defined(PT_MENU_QUIT)
     static const char *const L[] = { "Honey", "Water", "Cover", "Keeper", "Shop", "Scissors", "New farm", "Help", "Quit", "Close" };
@@ -318,7 +352,9 @@ static void android_menu(void) {
         float x, y;
         if (ID[at] == M_FEED) cage_seed_spot(&x, &y); else cage_water_spot(&x, &y);
         tank_touch_tap(&tank, x, y);
-#ifdef PT_ANTS
+#if defined(PT_BUNNY)
+        printf("menu: the %s filled\n", ID[at] == M_FEED ? "hay rack" : "water bottle");
+#elif defined(PT_ANTS)
         printf("menu: the %s filled\n", ID[at] == M_FEED ? "honey cap" : "water tube");
 #else
         printf("menu: the %s filled\n", ID[at] == M_FEED ? "seed cup" : "water dish");

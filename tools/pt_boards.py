@@ -17,7 +17,7 @@ BOARDS = [
     ("square216", "Waveshare ESP32-S3-Touch-AMOLED-2.16",  "sdkconfig.square"),
 ]
 IDS = [b[0] for b in BOARDS]
-MAGIC = b"PABOARD\0"   # pocket-ant-farm (common/version.h PT_BOARD_MAGIC; pocket-cage's is PCBOARD, pocket-tank's PTBOARD)
+MAGIC = b"PBBOARD\0"   # pocket-bunny-cage (common/version.h PT_BOARD_MAGIC; pocket-ant-farm's is PABOARD, pocket-cage's PCBOARD, pocket-tank's PTBOARD)
 MARKER_OFFSET = 0x120          # the image header (24) + the first segment's header (8) + esp_app_desc_t (256)
 
 

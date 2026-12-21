@@ -17,6 +17,11 @@ def ptCageHeights = (project.findProperty('ptCageH') ?: (project.hasProperty('pt
 def ptFarmWidths = (project.hasProperty('ptTank') || project.hasProperty('ptCage')) ? [] :
         (project.findProperty('ptFarmW') ?: '1152,1280,1472,1600').toString().tokenize(',').findAll { it != 'none' }
 
+// pocket-bunny-cage (2026-12-20): THE BUNNY CAGE by default - wide only, full screen (the farm's widths, no tall heights, the
+// activity held landscape); -PptAnts=1 builds pocket-ant-farm's farm instead, -PptCage=1 pocket-cage's birds, -PptTank=1 the tank
+def ptBunny = !(project.hasProperty('ptTank') || project.hasProperty('ptCage') || project.hasProperty('ptAnts'))
+if (ptBunny) { ptCageHeights = [] }
+
 // Optional release signing: android/keystore.properties (storeFile, storePassword, keyAlias, keyPassword)
 def ksProps = new Properties()
 def ksFile = new File(projectDir, '../keystore.properties')
@@ -41,15 +46,16 @@ android {
     }
 
     defaultConfig {
-        applicationId 'org.pocketantfarm.sim'   // pocket-ant-farm: its own app beside pocket-tank and pocket-cage (the Java package stays org.pockettank.sim)
+        // pocket-bunny-cage: its own app beside pocket-tank, pocket-cage and pocket-ant-farm (the Java package stays org.pockettank.sim)
+        applicationId ptBunny ? 'org.pocketbunnycage.sim' : 'org.pocketantfarm.sim'
         minSdk 21
         targetSdk 35
         versionCode ptVerCode
         versionName ptVer
         // the cage stands up; the tank lies down
-        manifestPlaceholders = [ptOrientation: project.hasProperty('ptTank') ? 'sensorLandscape' : 'sensorPortrait']
+        manifestPlaceholders = [ptOrientation: project.hasProperty('ptTank') || ptBunny ? 'sensorLandscape' : 'sensorPortrait']
         // the cage's heights, for PocketTankActivity to choose from ("" in the tank's build: libmain.so)
-        buildConfigField 'String', 'CAGE_HEIGHTS', "\"${project.hasProperty('ptTank') ? '' : ptCageHeights.join(',')}\""
+        buildConfigField 'String', 'CAGE_HEIGHTS', "\"${project.hasProperty('ptTank') || ptBunny ? '' : ptCageHeights.join(',')}\""
         // the wide farm's widths, for PocketTankActivity when the farm's kept shape is wide ("": tall only)
         buildConfigField 'String', 'FARM_WIDTHS', "\"${ptFarmWidths.join(',')}\""
         externalNativeBuild {
@@ -62,6 +68,8 @@ android {
                         "-DPT_CAGE=${project.hasProperty('ptTank') ? 'OFF' : 'ON'}",
                         // pocket-ant-farm: the cage's build drawn as the ant farm; -PptCage=1 the birds as pocket-cage's
                         "-DPT_ANTS=${project.hasProperty('ptCage') ? 'OFF' : 'ON'}",
+                        // pocket-bunny-cage: the bunnies in the wide cage (the default); -PptAnts=1 the ant farm
+                        "-DPT_BUNNY=${ptBunny ? 'ON' : 'OFF'}",
                         "-DPT_CAGE_HEIGHTS=${ptCageHeights.join(';')}",
                         "-DPT_FARM_WIDTHS=${ptFarmWidths.join(';')}"
                 // -PptAbis=x86_64 (comma-separated) for an emulator or Chromebook build

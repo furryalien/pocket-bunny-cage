@@ -33,7 +33,9 @@
 #include "sounds.h"
 #include "backgrounds.h"
 
-#if !defined(PT_ANTS) || !defined(PT_CAGE)
+#if defined(PT_BUNNY)   /* pocket-bunny-cage: no farm in it (selftest_bunny.c has the cage's test and the words audit) */
+int selftest_ants(void) { printf("selftest-ants: a bunny cage build, no farm (--selftest-bunny)\n"); return 0; }
+#elif !defined(PT_ANTS) || !defined(PT_CAGE)
 int selftest_ants(void) { printf("selftest-ants: not an ant farm build\n"); return 0; }
 int ants_words(const char *path) { (void)path; printf("ants-words: not an ant farm build\n"); return 1; }
 #else

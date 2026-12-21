@@ -112,7 +112,17 @@ void passport_home_waters(uint32_t home_tank, char *out, int cap) {
         "TREETOPS","BRANCHES","BRAMBLES","HEATH","MOOR","PRAIRIE","PLAINS","STEPPE","SAVANNA","JUNGLE","CANOPY","SKY","CLOUDS","HEIGHTS","PEAKS","HIGHLANDS","UPLANDS",
         "ORANGERY","GREENHOUSE","COTTAGE","LANE","PARK","SQUARE","COMMON","MILL","VINEYARD","TERRACE","SPINNEY" };
     if (cap <= 0) return;
-#ifdef PT_ANTS   /* pocket-ant-farm: an ant's home is a colony's, said of soil and hills */
+#ifdef PT_BUNNY   /* pocket-bunny-cage: a bunny's home is a warren's, said of meadows and burrows */
+    static const char *const BP[64] = { "WARREN","BURROW","HOLLOW","MEADOW","GARDEN","FIELD","GLEN","VALLEY","HEATH","MOOR","PRAIRIE","DUNES","BANK","HEDGE","THICKET","GROVE",
+        "WOODS","ORCHARD","COPSE","DELL","FARM","BARN","HUTCH","PATH","LANE","PARK","COMMON","CLOVER","MOSS","FERNS","BRAMBLES","TUSSOCK",
+        "LAWN","BORDER","ROCKERY","PATCH","ALLOTMENT","VEG PLOT","CABBAGES","CARROTS","LETTUCE","PADDOCK","PASTURE","HAYLOFT","STABLE","COTTAGE","YARD","DOWNS",
+        "HILLS","HEIGHTS","SLOPES","FELLS","GREEN","VILLAGE","SPINNEY","WILLOWS","BRACKEN","HEATHER","CLEARING","STUBBLE","BARLEY","OATS","SHEAVES","BLUEBELLS" };
+    if (cage_on() && cap > 0 && home_tank) {
+        uint32_t h = home_tank * 0x9e3779b1u; h ^= h >> 15; h *= 0x85ebca77u; h ^= h >> 13;
+        snprintf(out, (size_t)cap, "%s %s", CA[h & 63], BP[(h >> 6) & 63]); return;
+    }
+#endif
+#if defined(PT_ANTS) && !defined(PT_BUNNY)   /* pocket-ant-farm: an ant's home is a colony's, said of soil and hills */
     static const char *const AP[64] = { "HILL","MOUND","NEST","BURROW","HOLLOW","MEADOW","GARDEN","FIELD","GLEN","VALLEY","HEATH","MOOR","PRAIRIE","DUNES","SANDS","BANK",
         "RIDGE","KNOLL","HEDGE","THICKET","GROVE","WOODS","ORCHARD","COPSE","DELL","FARM","BARN","PATH","LANE","PARK","COMMON","STUMP",
         "LOG","ROOTS","STONES","PEBBLES","CLOVER","MOSS","FERNS","BRAMBLES","TUSSOCK","LAWN","BORDER","ROCKERY","WALL","STEPS","PATIO","PLOT",

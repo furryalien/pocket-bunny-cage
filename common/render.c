@@ -6,7 +6,10 @@
 #include "cage.h"         /* pocket-cage: THE BIRD CAGE */
 #ifdef PT_CAGE
 #include "cage_icons.h"   /* (the cage's own badge pictures) */
-#ifdef PT_ANTS
+#if defined(PT_BUNNY)
+#include "bunny_icons.h"  /* pocket-bunny-cage: the bunny cage's own pictures in the cage's places (tools/gen_bunny_art.py) */
+#define CAGE_ICON(n) (&bunny_icon_##n)
+#elif defined(PT_ANTS)
 #include "ant_icons.h"    /* pocket-ant-farm: the farm's own pictures in the cage's places (tools/gen_ant_art.py) */
 #define CAGE_ICON(n) (&ant_icon_##n)
 #else
@@ -14770,7 +14773,20 @@ static void blit_icon_scaled(ctx_t *c, int x, int y, const icon_t *ic, int s, bo
 }
 /* a tiny fish glyph facing right (the growth and population strips) */
 static void fish_glyph(ctx_t *c, float cx, float cy, float r, uint32_t rgb) {
-#ifdef PT_ANTS
+#if defined(PT_BUNNY)
+    if (cage_on()) {        /* pocket-bunny-cage: a tiny bunny facing right - its body, its head up front, two ears back, a tail */
+        fill_ellipse(c, cx - r * 0.35f, cy + r * 0.15f, r * 1.35f, r * 0.9f, rgb, 255);
+        fill_ellipse(c, cx + r * 0.95f, cy - r * 0.35f, r * 0.62f, r * 0.55f, rgb, 255);
+        const float w = fmaxf(0.7f, r * 0.2f);
+        for (int k = 0; k < 2; k++) {       /* the ears: up and back from the head */
+            const float x0 = cx + r * (0.85f - 0.25f * k), x1 = cx + r * (0.35f - 0.35f * k);
+            float ex[4] = { x0 - w, x0 + w, x1 + w, x1 - w }, ey[4] = { cy - r * 0.7f, cy - r * 0.7f, cy - r * 1.9f, cy - r * 1.9f };
+            fill_poly(c, ex, ey, 4, rgb);
+        }
+        fill_ellipse(c, cx - r * 1.75f, cy - r * 0.1f, r * 0.38f, r * 0.38f, rgb, 255);
+        return;
+    }
+#elif defined(PT_ANTS)
     if (cage_on()) {        /* pocket-ant-farm: a tiny ant facing right - its gaster, its waist, its head, legs and a feeler */
         fill_ellipse(c, cx - r * 1.35f, cy + r * 0.05f, r * 1.05f, r * 0.78f, rgb, 255);
         fill_ellipse(c, cx - r * 0.05f, cy, r * 0.55f, r * 0.42f, rgb, 255);

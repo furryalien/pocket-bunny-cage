@@ -212,8 +212,17 @@ static void tidy_name(tank_t *t, int fish);
 /* a name page whose fish is not grown yet shows its GROWN UP form beside it */
 static bool name_beside(const tank_t *t) { int f = page_fish(); return s_lab || (f >= 0 && f < t->n_fish && t->fish[f].stage < STAGE_ADULT); }
 
+#ifdef PT_BUNNY
+static bool s_single;                     /* pocket-bunny-cage: the welcome meets one bunny (the B pages skipped, the dots four fewer) */
+#define SINGLE_SKIP (SETUP_PG_BUBBLES - SETUP_PG_BODY_B)
+#endif
 void setup_begin(tank_t *t) {
+#ifdef PT_BUNNY
+    s_single = cage_on() && t->n_fish == 1;
+    if (t->n_fish < (s_single ? 1 : 2)) { progression_setup_done(t); s_active = false; return; }   /* nothing to name */
+#else
     if (t->n_fish < 2) { progression_setup_done(t); s_active = false; return; }   /* nothing to name */
+#endif
     s_sdg = 0; s_evo = false; s_evo_loop = false; s_evo_live = false; s_step_at = -1e9; s_active = true; s_lab = false; s_birth = false; s_place = false; s_rename = false; s_about = false; s_fish = -1; s_page = SETUP_PG_WELCOME; s_slot = 0; s_wh_changed = WHEEL_NEVER; s_down = false;
     s_crit = -1;
     tank_emit(TEV_WELCOME, -1);
@@ -1202,12 +1211,19 @@ static void setup_activate_in(tank_t *t, int id) {
             if (s_birth) progression_newborn_done(t); else progression_setup_done(t);
             return;
         }
-        s_page++; s_slot = 0; s_wh_changed = WHEEL_NEVER; s_typed = false; s_kb_page = 0; s_same_note = 0; s_st_can_undo = false; stage(t);
+        s_page++;
+#ifdef PT_BUNNY
+        if (s_single && !s_birth && !s_lab && !s_about && s_page == SETUP_PG_BODY_B) s_page = SETUP_PG_BUBBLES;
+#endif
+        s_slot = 0; s_wh_changed = WHEEL_NEVER; s_typed = false; s_kb_page = 0; s_same_note = 0; s_st_can_undo = false; stage(t);
         return;
     }
     if (id == SETUP_HIT_BACK) {
         if (page_is_name()) tidy_name(t, page_fish());
         if (s_page > first_page()) s_page--;
+#ifdef PT_BUNNY
+        if (s_single && !s_birth && !s_lab && !s_about && s_page == SETUP_PG_NAME_B) s_page = SETUP_PG_NAME_A;
+#endif
         s_slot = 0; s_wh_changed = WHEEL_NEVER; s_typed = false; s_kb_page = 0; s_same_note = 0; s_st_can_undo = false; stage(t);
         return;
     }
@@ -1325,6 +1341,9 @@ static void nav(uint16_t *fb, int stride, bool top, const char *next_label, bool
 static void dots(uint16_t *fb, int stride, int y) {
     if (s_place || s_rename) return;                    /* one page: nothing to count */
     int n = s_lab ? SETUP_LAB_PAGES : s_about ? SETUP_ABOUT_PAGES : s_birth ? SETUP_BIRTH_PAGES : SETUP_PG_N, cur = s_page - first_page();
+#ifdef PT_BUNNY
+    if (s_single && !s_lab && !s_about && !s_birth) { n -= SINGLE_SKIP; if (s_page >= SETUP_PG_BUBBLES) cur -= SINGLE_SKIP; }
+#endif
     if (s_about) cur = s_page == SETUP_PG_ABOUT ? 0 : s_page == SETUP_PG_FAMILY ? 1 : 2;
     int w = n * 10 - 4, x0 = (PAGE_W - w) / 2;
     for (int i = 0; i < n; i++) render_rect(fb, stride, x0 + i * 10, y, 6, 3, i == cur ? C_EDGE : C_DIM);
@@ -2006,6 +2025,16 @@ static void render_setup_in(const tank_t *t, uint16_t *fb, int stride, double cl
             "EACH ONE THINKS FOR ITSELF.",
             "FIRST, LET'S MEET THEM.",
         };
+#ifdef PT_BUNNY
+        static const char *const l1[] = {             /* pocket-bunny-cage: one bunny moves in */
+            "A KIT HAS MOVED IN.",
+            "IT EATS, HOPS, RESTS AND",
+            "GROWS UP WHILE YOU WATCH.",
+            "IT THINKS FOR ITSELF.",
+            "FIRST, LET'S MEET IT.",
+        };
+        if (s_single) lines_c(fb, stride, SETUP_Y + 96, 24, C_CAPT, l1, 5); else
+#endif
 #ifdef PT_ANTS
         if (shape_shown()) {                            /* the first four lines, and the farm's shape in place of the fifth */
             lines_c(fb, stride, SETUP_Y + 96, 24, C_CAPT, ls, 4);
